@@ -111,6 +111,15 @@ closes it, and so does zoning. As FFXIDB's:
 - two opacities, *Full Map Opacity* while you stand still and *Full Map Moving Opacity* while you move
   (100 % and 50 %), fading linearly between them over half a second; "moving" lasts 150 ms past the
   last change of your map position, as the client does not step it every frame,
+- on a controller, while *Full Map Pad Button* is held (the right bumper; any button, or `Always` for
+  no button, or `Off`), the movement stick slides the map the way it points and the camera stick zooms
+  it, as on the game's own map: the sticks your controller settings give to movement and the camera,
+  with your dead zone. The button and the sticks are kept from the game meanwhile, so the character
+  stays put and the camera still; with the button up they reach the game as usual. *Full Map Close
+  Button* closes the map: `Cancel` (the default) is whichever button your settings put the game's
+  cancel on, and the press is kept from the game, so it does not also drop your target. Neither is
+  taken while a game menu is open or the map is hidden for an event. An XInput controller only (the
+  client gives mods no other),
 - every dot the radar shows, your target ringed, the Wide Scan plus pinned to the edge,
 - under the pointer, the map position and grid square under it, `(x, y) L-N`, after the name of the
   dot it is on, in the coordinate label's size, font and colours; hidden until the mouse first moves,
@@ -123,8 +132,10 @@ Position, zoom and the lock are kept per account in the mod's storage; the setti
 ## Not yet (see ffxidb-minimap-patches for how the FFXIDB version does them)
 
 - A round map: the HUD has no mask or clipping, so `hud.map` is always a rectangle.
-- The full-screen map's gamepad controls: the sticks cannot be taken from the game (`input.on_pad`
-  takes buttons only), so panning with a stick would also move the character.
+- The full-screen map's sticks on a client without `input.take_sticks` and `input.pad()`'s mapped
+  sticks and button map (added to vana-client 2026-11-26, branch `lua-pad-sticks`; not yet upstream):
+  the mod says so once and leaves the sticks and the chord button to the game. The close button works
+  there too, with `Cancel` meaning B.
 - Which map page a point is on, in the 20 zones with points on more than one page, on a client
   without `game.map().key` (added to vana-client 2026-11-26; not yet upstream): the mod then picks the
   key whose points fall on the image shown, exact where a zone has one key. With `key` it shows
@@ -150,6 +161,8 @@ Map points, confirmed: they show on both maps with their names on hover; a home 
 guide turned from locked to available after talking to them with *Map Point Requests* on `On Login and
 Update` (a guide registers only once its conversation has gone far enough). The game's own icons,
 extracted at install, confirmed in game.
+
+Not yet checked in game: the full map's controller buttons and sticks.
 
 Also confirmed (2026-11-26): the zoom stopping at the map image's edges, the Wide Scan plus's centre
 on the frame line, hiding during events and in a Mog House, the label's font, size and colour

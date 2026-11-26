@@ -2,7 +2,8 @@ name = "Map"
 version = "0.1.0"
 description = "A square minimap you can drag anywhere and size apart from the UI scale, with dots, coordinates and the Wide Scan target."
 authors = ["delphyne"]
-# input.capture: the wheel over the minimap zooms it instead of reaching the game. packets.read: the map points'
+# input.capture: the wheel over the minimap zooms it instead of reaching the game, and on the full map the pad's chord
+# and close buttons and its sticks are kept from the game. packets.read: the map points'
 # locked state comes from the server's reply when the game's map opens (0x063 type 6). packets.write: only with Map
 # Point Requests set, to ask for that reply as the game's map does (0x114); with None nothing is ever sent.
 permissions = ["input.capture", "packets.read", "packets.write"]
@@ -185,6 +186,20 @@ type = "key"
 default = ""
 label = "Full Map Key"
 help = "A key that opens and closes the full-screen map, e.g. ^m for Ctrl+M (in the classic UI: /lua set map full_key ^m). Empty: none, //vmap full only."
+
+[settings.full_pad]
+type = "enum"
+options = ["Off", "Always", "RB", "LB", "LT", "RT", "A", "B", "X", "Y", "L3", "R3", "Start", "Back", "Up", "Down", "Left", "Right"]
+default = "RB"
+label = "Full Map Pad Button"
+help = "While this controller button is held on the full-screen map, the movement stick slides the map and the camera stick zooms it, and the character stays put. Always: without a button, whenever it is open. Off: the sticks are the game's."
+
+[settings.full_pad_close]
+type = "enum"
+options = ["None", "Cancel", "RB", "LB", "LT", "RT", "A", "B", "X", "Y", "L3", "R3", "Start", "Back", "Up", "Down", "Left", "Right"]
+default = "Cancel"
+label = "Full Map Close Button"
+help = "A controller button that closes the full-screen map. Cancel: the button your controller settings give the game's cancel."
 
 # Map points of interest (FFXIDB's icons): home points, telepoints, survival guides, waypoints, maws, zone lines, floor
 # changes, Eschan portals, ethereal ingresses, read from the game's own data. Simple glyphs for now (art/poi_*.png).

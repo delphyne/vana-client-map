@@ -37,6 +37,13 @@ local POINTER_IDLE, POINTER_FADE = 5.0, 0.5
 -- A move counts once the pointer is this many window pixels from where the last one left it: on a high-resolution
 -- window a resting hand still nudges it a pixel or two, which would keep the label from ever fading.
 local POINTER_DEAD_ZONE = 3
+-- The gamepad (FFXIDB's): at full push the map slides PAD_PAN of the square's side a second (its 1500 pixels a second
+-- on a 1080-line screen) and zooms by PAD_ZOOM a second; a long frame counts as PAD_MAX_DT.
+local PAD_PAN, PAD_ZOOM, PAD_MAX_DT = 1.4, 2.5, 0.1
+local PAD_BUTTONS = {
+  RB = "rb", LB = "lb", LT = "lt", RT = "rt", A = "a", B = "b", X = "x", Y = "y", L3 = "l3", R3 = "r3",
+  Start = "start", Back = "back", Up = "up", Down = "down", Left = "left", Right = "right",
+}
 
 local has_art = false -- art/square_frame.png loaded
 -- Round dots and rings: white images (tools/make-dots.py) tinted with each dot's colour. The HUD's rounded rectangles
@@ -652,7 +659,37 @@ local function full_hide_dots(from)
   full.shown_dots = math.min(full.shown_dots, from - 1)
 end
 
+-- The gamepad on the full map: while the Full Map Pad Button is held (or always), the movement stick slides the map
+-- and the camera stick zooms it, as on the game's own map, and the game gets neither stick nor the button
+-- (input.take_sticks, which older clients lack: there the sticks stay the game's).
+local pad_owned         -- the pad button whose press we took as the chord, until it comes up
+local sticks_ours = false
+local pad_warned = false
+
+local function take_sticks(on)
+  if on == sticks_ours then return end
+  sticks_ours = on
+  if input.take_sticks then pcall(input.take_sticks, on, on) end
+end
+
+local function full_pad(dt)
+  local hold = settings.get("full_pad")
+  local p = hold ~= "Off" and input.take_sticks and input.pad()
+  local active = p and p.connected and (hold == "Always" or (pad_owned and pad_owned == PAD_BUTTONS[hold]))
+    and not ui.native.menu_open() or false
+  take_sticks(active)
+  if not active then return end
+  dt = math.min(dt, PAD_MAX_DT)
+  -- The map moves the way the stick points, as a drag: pushed up, the view's centre goes down the map.
+  local step = PAD_PAN * full.span * dt
+  full.cx = full.cx - (p.move_x or 0) * step
+  full.cy = full.cy + (p.move_y or 0) * step
+  full.span = full.span / PAD_ZOOM ^ ((p.cam_y or 0) * dt)
+end
+
 local function full_hide()
+  take_sticks(false)
+  if full then full.live = false end
   for _, id in ipairs(FULL_FIXED) do hud.set(id, { visible = false }) end
   if full then full_hide_dots(1) end
   hide_points("fpoi")
@@ -674,6 +711,11 @@ local function full_open()
     zone = m.zone, number = m.number, cx = m.origin.x + IMAGE / 2, cy = m.origin.y + IMAGE / 2, span = IMAGE,
     alpha = settings.get("full_opacity"), moved_at = -math.huge, shown_dots = 0,
   }
+  if not pad_warned and not input.take_sticks and settings.get("full_pad") ~= "Off" and input.pad
+      and input.pad().connected then
+    pad_warned = true
+    chat.add("Map: the sticks cannot work the full map on this client (it has no input.take_sticks).")
+  end
 end
 
 local function full_toggle()
@@ -713,8 +755,10 @@ local function full_update(info, dt)
   if ui.native.interface_hidden() or (settings.get("hide_on_event") and info.event) then return full_hide() end
 
   local ppu = m.px_per_unit
-  full_clamp(m)
   local x, y, side = full_square()
+  full.live = true
+  full_pad(dt or 0)
+  full_clamp(m)
 
   -- Moving: our map position changed within the grace (the client does not step it every frame).
   local px, py = me.pos.x * ppu, -me.pos.z * ppu
@@ -899,6 +943,34 @@ input.on_key(function(e)
     return true
   end
 end)
+
+-- The pad's buttons while the full map shows and no game menu has the pad: the chord button (Full Map Pad Button) is
+-- ours from its press to its release, and the close button (Full Map Close Button; Cancel is the button the player's
+-- settings put the game's cancel on) closes the map without the game cancelling anything.
+if input.on_pad then
+  input.on_pad(function(e)
+    if not e.down then
+      if e.button == pad_owned then pad_owned = nil end
+      return
+    end
+    if not full or not full.live or e.blocked or ui.native.menu_open() then return end
+    if input.take_sticks and e.button == PAD_BUTTONS[settings.get("full_pad")] then
+      pad_owned = e.button
+      return true
+    end
+    local close = settings.get("full_pad_close")
+    if close == "Cancel" then
+      local map = input.pad().map
+      close = map and map.cancel or "b"
+    else
+      close = PAD_BUTTONS[close]
+    end
+    if close and e.button == close then
+      full_close()
+      return true
+    end
+  end)
+end
 
 -- Commands --------------------------------------------------------------------------------------------------------------
 
