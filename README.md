@@ -125,10 +125,10 @@ Position, zoom and the lock are kept per account in the mod's storage; the setti
 - A round map: the HUD has no mask or clipping, so `hud.map` is always a rectangle.
 - The full-screen map's gamepad controls: the sticks cannot be taken from the game (`input.on_pad`
   takes buttons only), so panning with a stick would also move the character.
-- Which map page a point is on, in the 20 zones with points on more than one page: `game.map()` gives
-  the map's number but not its sub-map key, which the points are filed by. The mod picks the key whose
-  points fall on the image shown (exact where a zone has one key); a `key` field from the client would
-  make it exact everywhere.
+- Which map page a point is on, in the 20 zones with points on more than one page, on a client
+  without `game.map().key` (added to vana-client 2026-11-26; not yet upstream): the mod then picks the
+  key whose points fall on the image shown, exact where a zone has one key. With `key` it shows
+  exactly the points the game's map shows.
 - Pointer coordinates on the game's own map: its zoom and pan are not exposed to mods.
 - The Wide Scan plus needs the target within entity range (`game.entity_by_tag("scan")` is nil
   beyond it).
@@ -149,7 +149,8 @@ crosshair in its own colour, confirmed.
 
 Map points, confirmed: they show on both maps with their names on hover; a home point and a survival
 guide turned from locked to available after talking to them with *Map Point Requests* on `On Login and
-Update` (a guide registers only once its conversation has gone far enough).
+Update` (a guide registers only once its conversation has gone far enough). The game's own icons,
+extracted at install, confirmed in game.
 
 Changed since last checked in game: the zoom stops at the map image's edges, the Wide Scan plus's
 centre on the frame line. Not yet checked: hiding during events and in a Mog House, the label's

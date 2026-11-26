@@ -282,9 +282,9 @@ local function poi_load()
   end
 end
 
--- The points on the map shown. They are filed by the map's sub-map key, which game.map() does not give (its number is
--- another field of the same record); a client that adds `key` gets the exact filter, otherwise the key whose points
--- land on this map's image wins, the map's number breaking a tie. Most zones have one key, so it is exact there.
+-- The points on the map shown: those filed under the map's sub-map key, as the game's map window picks them. A
+-- client whose game.map() gives `key` (vana-client from 2026-11-26) gets the exact filter; on an older one the key
+-- whose points land on this map's image wins, the map's number breaking a tie (exact where a zone has one key).
 local poi_key_cache = {}
 local function points_on(m)
   if not poi_by_zone then poi_load() end
