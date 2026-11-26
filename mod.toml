@@ -149,4 +149,37 @@ forms = [
   { args = "reset", help = "Puts it back in the top right corner and resets the zoom." },
   { args = "zoom <map pixels>", help = "How many map pixels it spans, 48 to 512 (the wheel over it does the same)." },
   { args = "shot", help = "A screenshot with the interface, in the game folder's screenshots/map." },
+  { args = "full", help = "Opens or closes the full-screen map (Escape closes it too)." },
 ]
+
+# The full-screen map (//vmap full), as FFXIDB's: a square centred on the screen, panned with a drag, zoomed with the
+# wheel about the pointer, closed with Escape or by zoning; one opacity while you stand still and one while you move.
+[settings.full_size]
+type = "number"
+default = 1.0
+values = [0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+options = ["50%", "60%", "70%", "75%", "80%", "85%", "90%", "95%", "100%"]
+label = "Full Map Size"
+help = "The full-screen map's side as a share of the screen's height (FFXIDB's full mask)."
+
+[settings.full_opacity]
+type = "number"
+default = 1.0
+values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+options = ["10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
+label = "Full Map Opacity"
+help = "The full-screen map image's opacity while you stand still."
+
+[settings.full_moving_opacity]
+type = "number"
+default = 0.5
+values = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+options = ["10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
+label = "Full Map Moving Opacity"
+help = "Its opacity while you move. It fades between the two over half a second; set them equal for a steady map."
+
+[settings.full_key]
+type = "key"
+default = ""
+label = "Full Map Key"
+help = "A key that opens and closes the full-screen map, e.g. ^m for Ctrl+M (in the classic UI: /lua set map full_key ^m). Empty: none, //vmap full only."

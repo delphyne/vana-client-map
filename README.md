@@ -22,7 +22,10 @@ And what the FFXIDB version has:
 - the zone map with your marker, zoomed with the wheel over it (48 to 512 map pixels across); the view
   stops at the map image's edges, so there are no black margins, and near an edge your marker moves
   off the centre as on the game's map,
-- the compass radar's dots in its colours, the target ringed, names on hover,
+- the compass radar's dots in its colours, round as FFXIDB's, names on hover; your target marked with
+  a circle and a plus through it, in its own dot's colour (white images from `tools/make-dots.py`,
+  `art/dot.png` and `art/target.png`, tinted per dot: rounded HUD rectangles are square in the
+  classic UI),
 - the map position and grid square, `(x, y) F-7`, placed as FFXIDB places it (below),
 - a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction,
 - hidden while the game's own map window is open, during events (cutscenes, NPC talk), and where there
@@ -65,13 +68,31 @@ Then in the client: Config → Settings → Mods, switch on **Map**, and `/lua l
   colours are text settings, which the classic Extras page does not show: set them with
   `/lua set map coords_bgcolour #80000000`. To put the label under the map: `coords_y -30` with `bottom` (the offsets go from -100 to 100).
 
+### The full-screen map
+
+`//vmap full` opens and closes it (or a key: *Full Map Key*, e.g. `/lua set map full_key ^m`); Escape
+closes it, and so does zoning. As FFXIDB's:
+
+- a square centred on the screen, *Full Map Size* of the screen's height, opening on the whole map;
+  the view stays where it is put and your marker crosses it (the minimap hides meanwhile),
+- a left drag pans it, the wheel zooms about the pointer; it never shows past the map image's edges,
+- two opacities, *Full Map Opacity* while you stand still and *Full Map Moving Opacity* while you move
+  (100 % and 50 %), fading linearly between them over half a second; "moving" lasts 150 ms past the
+  last change of your map position, as the client does not step it every frame,
+- every dot the radar shows, your target ringed, the Wide Scan plus pinned to the edge,
+- under the pointer, the map position and grid square under it, `(x, y) L-N`, after the name of the
+  dot it is on, in the coordinate label's size, font and colours; hidden until the mouse first moves,
+  it fades out over half a second once the pointer has rested five seconds (FFXIDB's timing), and a
+  move of 3 pixels or more brings it straight back (smaller ones, a resting hand on a high-resolution
+  window, do not count).
+
 Position, zoom and the lock are kept per account in the mod's storage; the settings are per account too.
 
 ## Not yet (see ffxidb-minimap-patches for how the FFXIDB version does them)
 
 - A round map: the HUD has no mask or clipping, so `hud.map` is always a rectangle.
-- The full-screen map (pan, zoom, opacity while moving, gamepad). Doable with the same elements; the
-  sticks cannot be taken from the game (`input.on_pad` takes buttons only).
+- The full-screen map's gamepad controls: the sticks cannot be taken from the game (`input.on_pad`
+  takes buttons only), so panning with a stick would also move the character.
 - Map points of interest (home points, survival guides, zone lines): no API lists them; they would
   have to be read from the map files with `res.dat`, and whether one is locked is not exposed.
 - Pointer coordinates on the game's own map: its zoom and pan are not exposed to mods.
@@ -86,6 +107,11 @@ Confirmed in game: dragging and keeping the place across reloads, Map Size and M
 the UI's scale, the wheel zoom, hiding while the game's map is open, the dots and the name of the one
 under the pointer, the frame (matched against a screenshot of the FFXIDB build: the haze and glow are
 shadow, the map darkened by half at the line), the coordinate label's offsets after the 201-value fix.
+
+Full-screen map, confirmed: pan and zoom, the names on hover, the fade between the still and moving
+opacities, Escape closing it, the pointer label's size and its fade after five seconds at rest (with
+the 3-pixel dead zone). Round dots (full map at half the minimap's relative size) and the target's
+crosshair in its own colour, confirmed.
 
 Changed since last checked in game: the zoom stops at the map image's edges, the Wide Scan plus's
 centre on the frame line. Not yet checked: hiding during events and in a Mog House, the label's
