@@ -68,9 +68,9 @@ The game's map icons are Square Enix's art, so they are not in the repo: `make i
 icons`) extracts them into `art/game/` with `tools/extract-icons.py`, which runs vana-client's
 `ui-dump` on the in-game menu files and lays the sprites the game's map uses (`menu keytops3`
 516..526, the ids vana-client's map window draws) out again as PNGs. It needs vana-client and its
-game data: found on `PATH`, at `~/.local/share/vana-client/vana-client`, or in a vana-client checkout
-beside this one; `VANA_CLIENT=...` points elsewhere. Without it, the install goes on and the mod uses
-its glyphs.
+game data: the release build in a vana-client checkout, `../vana-client` by default
+(`VANA_CLIENT_REPO=...` names another checkout, `VANA_CLIENT=...` the binary itself). Without it,
+the install goes on and the mod uses its glyphs.
 
 Other targets: `make uninstall` removes the link, `make check` runs the checks alone, `make icons`
 extracts the game icons, `make dots` remakes the dot, target and glyph images, `make frame` the frame

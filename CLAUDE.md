@@ -8,7 +8,7 @@
   `options` must have the same length or the client refuses the mod. An `int` or `number` row offers at
   most 201 values ((max - min) / step + 1): beyond that the client cuts the list, and a default outside
   what is left shows as the first value (coords_x / coords_y at -300..300 showed -300..-100, 0 as -300).
-- The API is vana-client's: `~/scm/github/lenonk/vana-client/docs/modding/reference/`. Its bundled
+- The API is vana-client's: `../vana-client/docs/modding/reference/` (our fork, delphyne/vana-client; upstream lenonk/vana-client). Its bundled
   `minimap` and `map-overlay` mods (in the mods folder) are the closest examples.
 - The FFXIDB version (`../ffxidb-minimap-patches`) is the model for behaviour and settings; the README
   lists what is not possible through the API yet, and why.
