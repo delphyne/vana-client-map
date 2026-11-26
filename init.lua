@@ -23,14 +23,14 @@ local FRAME_ART = "art/square_frame.png"
 local TEX, MASK = 248, 200
 local LINE_OUT, LINE_IN = 19, 24 -- the line's outer edge and inner edge, in frame texels
 
-local FIXED = { "map", "ring", "track_h", "track_v", "frame", "line", "coords", "hover" }
+local FIXED = { "map", "map_me", "ring", "track_h", "track_v", "frame", "line", "coords", "hover" }
 
 -- The full-screen map (//vmap full), as FFXIDB's: no frame, a square centred on the screen.
 local FULL_SPAN_MIN = 32       -- the closest zoom, map pixels across
 local FULL_MAX_DOTS = 400
 local FULL_FADE = 0.5          -- seconds the opacity takes from one setting to the other (FFXIDB's FADE_MS)
 local FULL_STOP_GRACE = 0.15   -- still "moving" this long after the map position last changed (STOP_GRACE_MS)
-local FULL_FIXED = { "full_map", "full_ring", "full_track_h", "full_track_v", "full_label" }
+local FULL_FIXED = { "full_map", "full_me", "full_ring", "full_track_h", "full_track_v", "full_label" }
 -- The pointer label (FFXIDB's PointerIdle): hidden from opening until the mouse first moves, then shown while it moves
 -- and this long after, then faded out over the next POINTER_FADE seconds, text and box alike.
 local POINTER_IDLE, POINTER_FADE = 5.0, 0.5
@@ -48,6 +48,7 @@ local TARGET_REACH = 1.5
 -- The target circle's diameter, as a multiple of the dot's size.
 local TARGET_SIZE = 3.25
 local round_dots = false
+local hide_points     -- defined with the map points below; hide() above it needs it
 local shown = false   -- the fixed elements are visible
 local shown_dots = 0  -- dot1..dotN are visible
 local drag            -- while the left button drags it: { ox, oy, x, y }
@@ -137,7 +138,10 @@ end
 -- Showing and hiding --------------------------------------------------------------------------------------------------
 
 local function make()
-  hud.map("map", { visible = false, layer = 1, me = true })
+  -- Our marker goes over the map points, as in FFXIDB: the map draws without it, and a second map, its image fully
+  -- transparent (a map's alpha leaves its marker solid), draws only the marker, above the points and dots.
+  hud.map("map", { visible = false, layer = 1, me = false })
+  hud.map("map_me", { visible = false, layer = 4, me = true, alpha = 0 })
   round_dots = pcall(hud.image, "dot1", { visible = false, layer = 2, path = DOT_ART })
     and pcall(hud.image, "ring", { visible = false, layer = 3, path = TARGET_ART })
   for i = 1, MAX_DOTS do
@@ -156,7 +160,8 @@ local function make()
   hud.text("coords", { visible = false, layer = 7, align = "left", shadow = true })
   hud.text("hover", { visible = false, layer = 8, align = "left", bg = { 0, 0, 0, 190 }, shadow = true })
 
-  hud.map("full_map", { visible = false, layer = 20, me = true })
+  hud.map("full_map", { visible = false, layer = 20, me = false })
+  hud.map("full_me", { visible = false, layer = 23, me = true, alpha = 0 })
   for i = 1, FULL_MAX_DOTS do
     if round_dots then
       hud.image("fdot" .. i, { visible = false, layer = 21, path = DOT_ART })
@@ -185,6 +190,7 @@ local function hide()
     shown = false
   end
   hide_dots(1)
+  hide_points("poi")
 end
 
 local function game_map_open()
@@ -207,6 +213,215 @@ local function map_to_show(info)
   if settings.get("hide_on_map") and game_map_open() then return nil end
   if settings.get("hide_on_event") and info.event then return nil end
   return m
+end
+
+-- Map points of interest -----------------------------------------------------------------------------------------------
+-- The points the game's map marks (FFXIDB's icons), from the game's own data as vana-client reads it (dat/tpoints.rs):
+-- file 55504 holds item records 0xf600..0xf613, 0x1400 bytes each (0xc00 in older files), every byte rotated right by
+-- 5; from byte 4 of a record, 32 points of 20 bytes: u16 id, u16 kind, u16 zone (0: empty), u8 map key, u8 mask bit,
+-- i32 x, z, y in thousandths of a yalm. Whether one is available (a registered home point, a read guide) is a bit in
+-- the server's 0x063 type 6 reply, 64 bytes from offset 8, which the game asks for when its map opens: this mod only
+-- listens for it (never asks) and keeps the last one per character.
+
+local POI_FILE, POI_RECORDS, POI_PER_RECORD, POI_SIZE = 55504, 20, 32, 20
+local POI_MAX = 48                 -- drawn per map at most
+local POI_BLINK, POI_BLINK_ON = 1.0, 0.5 -- seconds (FFXIDB's ICON_BLINK_PERIOD_MS, ICON_BLINK_ON_MS)
+local POI_ZOOM_IN, POI_ZOOM_OUT = 0.75, 0.35 -- FFXIDB's zoomcurve and shrinkcurve
+-- A locked point is greyed, as the game draws it from a grey palette, rather than faded: faded, a pale icon vanished
+-- on the parchment. The blink takes it from strong to weak, never to nothing.
+local POI_LOCKED, POI_LOCKED_ON, POI_LOCKED_OFF = { 110, 110, 110 }, 235, 110 -- 15 % lighter than the first 85
+-- By kind (the game's table, tpoints::KINDS): name, glyph, tint, the mask's byte offset (nil: always available), exit.
+-- The glyphs are white and take the tint, except one drawn in its own colours, which a white tint leaves as it is.
+local POI_KINDS = {
+  [0] = { "Home Point", "crystal", { 120, 205, 255 }, 0x00 },
+  { "Telepoint", "crystal", { 190, 150, 255 }, 0x30 },
+  { "Survival Guide", "book", { 185, 105, 40 }, 0x10 }, -- leather brown: a pale tint vanished on the parchment
+  { "Waypoint", "crystal", { 120, 255, 205 }, 0x20 },
+  -- The New Adventurer mark, coloured in its image (yellow and green vanes), so tinted white: drawn as it is.
+  { "Beginner", "fletching", { 255, 255, 255 }, nil },
+  { "Zone Line", "frame", { 255, 255, 255 }, nil, true },
+  { "Cavernous Maw", "ring", { 205, 130, 255 }, nil },
+  { "Up", "up", { 255, 255, 255 }, nil, true },
+  { "Down", "down", { 255, 255, 255 }, nil, true },
+  { "Cavernous Maw", "ring", { 205, 130, 255 }, 0x34 },
+  { "Eschan Portal", "crystal", { 255, 175, 95 }, 0x38 },
+  { "Ethereal Ingress", "crystal", { 255, 125, 205 }, nil },
+}
+
+local poi_by_zone      -- zone -> list of points; nil until read (res.dat is not available in the lobby)
+local poi_shown = {}   -- pool prefix -> how many of its elements are visible
+local poi_paths = {}   -- element id -> the image it was made with
+
+local function kind_of(k)
+  return POI_KINDS[k] or POI_KINDS[0] -- kinds past the table read row 0, as the game does
+end
+
+-- Reads and decodes every point once; an empty table when the file is missing or short.
+local function poi_load()
+  poi_by_zone = {}
+  local ok, data = pcall(res.dat, POI_FILE)
+  if not ok or not data or #data < POI_RECORDS * 0xc00 then return end
+  local stride = #data // POI_RECORDS
+  local need = 4 + POI_PER_RECORD * POI_SIZE
+  for r = 0, POI_RECORDS - 1 do
+    local raw = { data:byte(r * stride + 1, r * stride + need) }
+    for i, b in ipairs(raw) do raw[i] = ((b >> 5) | (b << 3)) & 0xff end
+    local rec = string.char(table.unpack(raw))
+    for k = 0, POI_PER_RECORD - 1 do
+      local id, kind, zone, key, bit, x, z, y = string.unpack("<I2I2I2BBi4i4i4", rec, 5 + k * POI_SIZE)
+      if zone ~= 0 then
+        local list = poi_by_zone[zone] or {}
+        poi_by_zone[zone] = list
+        list[#list + 1] = { id = id, kind = kind, key = key, bit = bit, x = x / 1000, z = z / 1000, y = y / 1000 }
+      end
+    end
+  end
+end
+
+-- The points on the map shown. They are filed by the map's sub-map key, which game.map() does not give (its number is
+-- another field of the same record); a client that adds `key` gets the exact filter, otherwise the key whose points
+-- land on this map's image wins, the map's number breaking a tie. Most zones have one key, so it is exact there.
+local poi_key_cache = {}
+local function points_on(m)
+  if not poi_by_zone then poi_load() end
+  local list = poi_by_zone[m.zone]
+  if not list then return {} end
+  local key = m.key
+  if key == nil then
+    local cache_key = m.zone .. ":" .. m.number
+    key = poi_key_cache[cache_key]
+    if key == nil then
+      local on, keys = {}, {}
+      for _, p in ipairs(list) do
+        if on[p.key] == nil then keys[#keys + 1] = p.key; on[p.key] = 0 end
+        local px, py = game.map_pos(p.x, p.z)
+        if px and px >= 0 and px < IMAGE and py >= 0 and py < IMAGE then on[p.key] = on[p.key] + 1 end
+      end
+      for _, k in ipairs(keys) do
+        if key == nil or on[k] > on[key] or (on[k] == on[key] and k == m.number) then key = k end
+      end
+      poi_key_cache[cache_key] = key
+    end
+  end
+  local here = {}
+  for _, p in ipairs(list) do
+    if p.key == key then here[#here + 1] = p end
+  end
+  return here
+end
+
+-- Whether the game shows a point as available: its bit in the kind's mask, from the last 0x063 type 6 seen; every
+-- point counts as available until one has been seen.
+local function available(p)
+  local off = kind_of(p.kind)[4]
+  local masks = storage.character.poi_masks
+  if off == nil or type(masks) ~= "string" or #masks ~= 128 then return true end
+  local at = off + (p.bit >> 5) * 4
+  local word = tonumber(masks:sub(at * 2 + 1, at * 2 + 8), 16)
+  if not word then return true end
+  -- The hex keeps the bytes in order, so the little-endian word is the bytes read backwards.
+  local b0, b1, b2, b3 = (word >> 24) & 0xff, (word >> 16) & 0xff, (word >> 8) & 0xff, word & 0xff
+  local le = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+  return (le >> (p.bit & 31)) & 1 == 1
+end
+
+packets.on_in(0x063, function(p)
+  if #p.data >= 8 + 64 and string.unpack("<I2", p.data, 5) == 6 then
+    local masks = (p.data:sub(9, 8 + 64):gsub(".", function(c) return ("%02x"):format(c:byte()) end))
+    -- Saved at once: storage is otherwise written only at logout, and the next session should start with it.
+    if storage.character.poi_masks ~= masks then
+      storage.character.poi_masks = masks
+      pcall(storage.save)
+    end
+  end
+end)
+
+-- Asking for the locked state (Map Point Requests): the request the game's map sends when it opens (c2s 0x114, no
+-- body), which the server answers with the 0x063 type 6 above. The state is one bitmap for every point in every zone,
+-- so once per login does; it changes only when something is unlocked, by talking to the point, so "update" asks again
+-- after an event with one of these ends. With None nothing is sent.
+local POI_REQUEST_DELAY, POI_UPDATE_DELAY = 3, 1 -- seconds after login, after the event
+local POI_SOURCES = { "Home Point", "Survival Guide", "Waypoint", "Telepoint", "Eschan Portal", "Cavernous Maw" }
+
+local function poi_request()
+  if settings.get("poi_request") == "None" then return end
+  local ok, err = pcall(packets.inject_out, 0x114, "")
+  if not ok then chat.add("Map: cannot ask for the map points' state (grant packets.write, or set Map Point Requests to None): " .. tostring(err)) end
+end
+
+events.on("login", function()
+  if settings.get("poi_request") ~= "None" then timer.after(POI_REQUEST_DELAY, poi_request) end
+end)
+
+-- While an event runs, whom it is with (the talking NPC, else our target); when it ends with one of the sources, ask.
+local event_with
+events.on("frame", function()
+  if settings.get("poi_request") ~= "On Login and Update" then
+    event_with = nil
+    return
+  end
+  local info = game.info()
+  if info.event then
+    local ok, ev = pcall(game.event)
+    local id = ok and ev and ev.text and ev.text.actor
+    if not id then
+      local me = game.player()
+      id = me and me.target
+    end
+    local e = id and game.entity(id)
+    if e and e.name then
+      for _, source in ipairs(POI_SOURCES) do
+        if e.name:find(source, 1, true) then event_with = e.name end
+      end
+    end
+  elseif event_with then
+    event_with = nil
+    timer.after(POI_UPDATE_DELAY, poi_request)
+  end
+end)
+
+-- An icon's size for a zoom factor (the view's magnification against the size's reference): grown gently as it
+-- zooms in, shrunk more gently still as it zooms out, so they stay visible on a map zoomed far out.
+local function poi_scale(zoom)
+  return zoom >= 1 and zoom ^ POI_ZOOM_IN or zoom ^ POI_ZOOM_OUT
+end
+
+-- Draws the points of map m into pool `prefix` (elements prefix1..), at `size` pixels, through to_screen, inside the
+-- box (bx, by, bw); adds each to `placed` for the hover label. Locked ones are dimmed and, if set, blink.
+local function draw_points(prefix, layer, m, to_screen, bx, by, bw, size, placed)
+  local n = 0
+  if settings.get("icons") then
+    local blink_on = not settings.get("icons_blink") or (clock() % POI_BLINK) < POI_BLINK_ON
+    for _, p in ipairs(points_on(m)) do
+      local k = kind_of(p.kind)
+      local open = available(p)
+      if (open or settings.get("icons_locked")) and (not k[5] or settings.get("icons_exits")) and n < POI_MAX then
+        local sx, sy = to_screen(p)
+        local half = size / 2
+        if sx >= bx + half and sx <= bx + bw - half and sy >= by + half and sy <= by + bw - half then
+          n = n + 1
+          local id = prefix .. n
+          local path = "art/poi_" .. k[2] .. ".png"
+          if poi_paths[id] ~= path then
+            hud.image(id, { visible = false, layer = layer, path = path })
+            poi_paths[id] = path
+          end
+          local c = open and k[3] or POI_LOCKED
+          local a = open and 255 or (blink_on and POI_LOCKED_ON or POI_LOCKED_OFF)
+          hud.set(id, { visible = true, x = sx - half, y = sy - half, w = size, h = size,
+            colour = { c[1], c[2], c[3], a } })
+          placed[#placed + 1] = { x = sx, y = sy, name = open and k[1] or (k[1] .. " (locked)") }
+        end
+      end
+    end
+  end
+  for i = n + 1, poi_shown[prefix] or 0 do hud.set(prefix .. i, { visible = false }) end
+  poi_shown[prefix] = n
+end
+
+hide_points = function(prefix)
+  for i = 1, poi_shown[prefix] or 0 do hud.set(prefix .. i, { visible = false }) end
+  poi_shown[prefix] = 0
 end
 
 -- The frame -------------------------------------------------------------------------------------------------------------
@@ -305,6 +520,7 @@ local function update()
   local view = { x = mx / ppu, z = -my / ppu }
 
   hud.set("map", { visible = true, x = x, y = y, w = w, h = w, span = sp, centre = view, alpha = settings.get("opacity") })
+  hud.set("map_me", { visible = true, x = x, y = y, w = w, h = w, span = sp, centre = view, alpha = 0 })
   draw_frame(x, y, w)
   shown = true
 
@@ -320,6 +536,11 @@ local function update()
   local placed = {}
   -- Dots stay on the map, inside the frame line, as FFXIDB clips them to its frame.
   local ix, iy, iw = x, y, w
+
+  -- Map points, under the dots: Map Point Size at the default zoom, grown with Map Scale and gently with the zoom.
+  local poi_size = settings.get("icons_size") * unit() * poi_scale(SPAN_DEFAULT / sp)
+  draw_points("poi", 2, m, to_screen, ix, iy, iw, poi_size, placed)
+  local poi_n = #placed
   if settings.get("dots") then
     local d = math.max(3, math.floor(w / 55 + 0.5))
     local reach = (w / 2) / k * 1.5 + 10 + math.sqrt((me.pos.x - view.x) ^ 2 + (me.pos.z - view.z) ^ 2)
@@ -330,7 +551,7 @@ local function update()
           n = n + 1
           local c = math.tointeger(e.radar) or 0xffffff
           local colour = { (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 255 }
-          placed[n] = { x = sx, y = sy, name = e.name }
+          placed[poi_n + n] = { x = sx, y = sy, name = e.name }
           -- The target shows as its marker alone, no dot under the cross; it stays in placed for the hover label.
           if me.target and e.id == me.target then
             hud.set("dot" .. n, { visible = false })
@@ -354,7 +575,7 @@ local function update()
   local best, best_d2
   if mouse.x >= x and mouse.y >= y and mouse.x < x + w and mouse.y < y + w then
     local r = math.max(8, w / 25)
-    for i = 1, n do
+    for i = 1, #placed do
       local p = placed[i]
       local d2 = (p.x - mouse.x) ^ 2 + (p.y - mouse.y) ^ 2
       if d2 <= r * r and (not best_d2 or d2 < best_d2) then best, best_d2 = p, d2 end
@@ -423,6 +644,7 @@ end
 local function full_hide()
   for _, id in ipairs(FULL_FIXED) do hud.set(id, { visible = false }) end
   if full then full_hide_dots(1) end
+  hide_points("fpoi")
 end
 
 local function full_close()
@@ -493,6 +715,7 @@ local function full_update(info, dt)
 
   local view = { x = full.cx / ppu, z = -full.cy / ppu }
   hud.set("full_map", { visible = true, x = x, y = y, w = side, h = side, span = full.span, centre = view, alpha = full.alpha })
+  hud.set("full_me", { visible = true, x = x, y = y, w = side, h = side, span = full.span, centre = view, alpha = 0 })
 
   local k = ppu * side / full.span
   local mx, my = x + side / 2, y + side / 2
@@ -500,8 +723,14 @@ local function full_update(info, dt)
     return mx + (pos.x - view.x) * k, my - (pos.z - view.z) * k
   end
 
+  -- Map points first, under the dots: Full Map Point Size showing the whole map, grown gently as it zooms in.
+  local placed = {}
+  local poi_size = settings.get("icons_full_size") * poi_scale(IMAGE / full.span) * side / 1000
+  draw_points("fpoi", 21, m, to_screen, x, y, side, math.max(6, poi_size), placed)
+  local poi_n = #placed
+
   -- Every dot the radar shows, the target ringed.
-  local n, ringed, placed = 0, false, {}
+  local n, ringed = 0, false
   local d = math.max(3, math.floor(side / 220 + 0.5))
   for _, e in ipairs(game.entities()) do
     if e.radar and not e.me and n < FULL_MAX_DOTS then
@@ -510,7 +739,7 @@ local function full_update(info, dt)
         n = n + 1
         local c = math.tointeger(e.radar) or 0xffffff
         local colour = { (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 255 }
-        placed[n] = { x = sx, y = sy, name = e.name }
+        placed[poi_n + n] = { x = sx, y = sy, name = e.name }
         if me.target and e.id == me.target then
           hud.set("fdot" .. n, { visible = false })
           ring_at("full_ring", sx, sy, d * TARGET_SIZE, d, colour)
@@ -566,7 +795,7 @@ local function full_update(info, dt)
   local iy = trunc((mouse.y - y) * full.span / side + full.cy - full.span / 2 - m.origin.y)
   local best, best_d2
   local reach = math.max(10, side / 60)
-  for i = 1, n do
+  for i = 1, #placed do
     local p = placed[i]
     local d2 = (p.x - mouse.x) ^ 2 + (p.y - mouse.y) ^ 2
     if d2 <= reach * reach and (not best_d2 or d2 < best_d2) then best, best_d2 = p, d2 end

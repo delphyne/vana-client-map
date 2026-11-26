@@ -28,6 +28,20 @@ And what the FFXIDB version has:
   classic UI),
 - the map position and grid square, `(x, y) F-7`, placed as FFXIDB places it (below),
 - a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction,
+- the map's points of interest, on both maps (*Map Points*): home points, telepoints, survival guides,
+  waypoints, cavernous maws, zone lines and floor changes, Eschan portals, ethereal ingresses, read
+  from the game's own data (file 55504, as vana-client's map window reads it), named on hover. Points
+  the game shows as unavailable (an unregistered home point, an unread guide) are greyed and blink;
+  that state comes from the server's reply when the game's map is opened, which the mod listens for
+  (permission `packets.read`) and keeps per character, so until the game's map has been opened once
+  for a character, every point shows as available. *Map Point Requests* can ask for it instead, as
+  the game's map does (permission `packets.write`): `On Login` a few seconds after logging in, `On
+  Login and Update` also after talking to a home point, survival guide, waypoint and the like. The
+  default, `None`, never sends anything; the others send a packet the game itself sends only when
+  its map opens. The icons are simple glyphs for now (`art/poi_*.png`, from
+  `tools/make-dots.py`), white and tinted per kind, except the beginner points' New Adventurer mark,
+  drawn in its own yellow and green; the game's own sprites are the next step. Sizes: *Map Point Size* on the
+  minimap, *Full Map Point Size* on the full map, both growing gently with the zoom (FFXIDB's curves),
 - hidden while the game's own map window is open, during events (cutscenes, NPC talk), and where there
   is no map (a Mog House, where the client still holds the last zone's map).
 
@@ -100,8 +114,12 @@ Position, zoom and the lock are kept per account in the mod's storage; the setti
 - A round map: the HUD has no mask or clipping, so `hud.map` is always a rectangle.
 - The full-screen map's gamepad controls: the sticks cannot be taken from the game (`input.on_pad`
   takes buttons only), so panning with a stick would also move the character.
-- Map points of interest (home points, survival guides, zone lines): no API lists them; they would
-  have to be read from the map files with `res.dat`, and whether one is locked is not exposed.
+- The map points' own sprites: mods draw only PNGs from their folder, so the game's icons would have
+  to be extracted from the game files at install time.
+- Which map page a point is on, in the 20 zones with points on more than one page: `game.map()` gives
+  the map's number but not its sub-map key, which the points are filed by. The mod picks the key whose
+  points fall on the image shown (exact where a zone has one key); a `key` field from the client would
+  make it exact everywhere.
 - Pointer coordinates on the game's own map: its zoom and pan are not exposed to mods.
 - The Wide Scan plus needs the target within entity range (`game.entity_by_tag("scan")` is nil
   beyond it).
@@ -119,6 +137,10 @@ Full-screen map, confirmed: pan and zoom, the names on hover, the fade between t
 opacities, Escape closing it, the pointer label's size and its fade after five seconds at rest (with
 the 3-pixel dead zone). Round dots (full map at half the minimap's relative size) and the target's
 crosshair in its own colour, confirmed.
+
+Map points, confirmed: they show on both maps with their names on hover; a home point and a survival
+guide turned from locked to available after talking to them with *Map Point Requests* on `On Login and
+Update` (a guide registers only once its conversation has gone far enough).
 
 Changed since last checked in game: the zoom stops at the map image's edges, the Wide Scan plus's
 centre on the frame line. Not yet checked: hiding during events and in a Mog House, the label's

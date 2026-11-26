@@ -2,8 +2,10 @@ name = "Map"
 version = "0.1.0"
 description = "A square minimap you can drag anywhere and size apart from the UI scale, with dots, coordinates and the Wide Scan target."
 authors = ["delphyne"]
-# input.capture: the wheel over the minimap zooms it instead of reaching the game.
-permissions = ["input.capture"]
+# input.capture: the wheel over the minimap zooms it instead of reaching the game. packets.read: the map points'
+# locked state comes from the server's reply when the game's map opens (0x063 type 6). packets.write: only with Map
+# Point Requests set, to ask for that reply as the game's map does (0x114); with None nothing is ever sent.
+permissions = ["input.capture", "packets.read", "packets.write"]
 
 [settings.on]
 type = "bool"
@@ -183,3 +185,54 @@ type = "key"
 default = ""
 label = "Full Map Key"
 help = "A key that opens and closes the full-screen map, e.g. ^m for Ctrl+M (in the classic UI: /lua set map full_key ^m). Empty: none, //vmap full only."
+
+# Map points of interest (FFXIDB's icons): home points, telepoints, survival guides, waypoints, maws, zone lines, floor
+# changes, Eschan portals, ethereal ingresses, read from the game's own data. Simple glyphs for now (art/poi_*.png).
+[settings.icons]
+type = "bool"
+default = true
+label = "Map Points"
+help = "Home points, survival guides, crystals, zone lines and floor changes on both maps, named on hover."
+
+[settings.icons_size]
+type = "int"
+default = 14
+min = 6
+max = 40
+step = 1
+label = "Map Point Size"
+help = "Their size in pixels on the minimap at its default zoom (grown with Map Scale); they grow and shrink gently with the zoom."
+
+[settings.icons_full_size]
+type = "int"
+default = 18
+min = 6
+max = 48
+step = 1
+label = "Full Map Point Size"
+help = "Their size in pixels on the full-screen map showing the whole map; they grow gently as it zooms in."
+
+[settings.icons_locked]
+type = "bool"
+default = true
+label = "Show Locked Points"
+help = "Also show points the game shows as unavailable (an unregistered home point, an unread guide), dimmed. Known once the game's map has been opened this session or before."
+
+[settings.icons_blink]
+type = "bool"
+default = true
+label = "Blink Locked Points"
+help = "Locked points blink, as the game's map draws them."
+
+[settings.icons_exits]
+type = "bool"
+default = true
+label = "Show Exits"
+help = "Zone lines and floor changes."
+
+[settings.poi_request]
+type = "enum"
+options = ["None", "On Login", "On Login and Update"]
+default = "None"
+label = "Map Point Requests"
+help = "None: the locked state is learnt when you open the game's map (once per character; it is kept). On Login: ask for it, as the game's map does, a few seconds after logging in. On Login and Update: also after talking to a home point, survival guide, waypoint and the like. Asking sends a packet the game itself sends only when its map opens."

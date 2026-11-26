@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the round dot and the target marker images (art/dot.png, art/target.png).
+"""Make the round dot, the target marker and the map point glyphs (art/dot.png, art/target.png, art/poi_*.png).
 
 The HUD draws rectangles; rounding their corners does not work in the classic UI, so the map's round dots are white
 PNGs that hud.image tints with each dot's radar colour (its colour is a multiplier). Anti-aliased: each pixel's alpha
@@ -39,7 +39,12 @@ def coverage(inside):
 
 
 def save_white(path, alpha):
-    raw = b"".join(b"\0" + b"".join(bytes((255, 255, 255, a)) for a in row) for row in alpha)
+    save_coloured(path, alpha, lambda px, py: (255, 255, 255))
+
+
+def save_coloured(path, alpha, colour):
+    """An RGBA PNG: each pixel's alpha from `alpha`, its colour from colour(px, py)."""
+    raw = b"".join(b"\0" + b"".join(bytes((*colour(px, py), a)) for px, a in enumerate(row)) for py, row in enumerate(alpha))
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
@@ -62,7 +67,51 @@ def main():
         return on_circle or on_plus
 
     save_white(os.path.join(out, "target.png"), coverage(target))
-    print(f"{out}/dot.png, {out}/target.png ({SIZE} px)")
+
+    # Map points of interest (FFXIDB's `style glyph`: simple shapes, tinted per kind in init.lua).
+    line = 0.22
+
+    def open_book(x, y):
+        ax = abs(x)
+        cover_top, cover_bottom = 0.5, 0.66
+        if cover_top <= y <= cover_bottom:
+            return ax <= 0.95                        # the covers, flat on each side
+        # Pages: from the spine (a thin gap down the middle) to their outer edge, above the covers with a thin gap.
+        if ax < 0.04 or ax > 0.86 or y > cover_top - 0.06:
+            return False
+        t = ax / 0.86
+        # The top: low where the pages leave the spine, up to an arch a third of the way out, then down gently.
+        top = 0.28 - 0.78 * math.sin(math.pi * (0.18 + 0.72 * t)) ** 0.6
+        return y >= top
+    glyphs = {
+        # A crystal: a diamond a little taller than wide.
+        "crystal": lambda x, y: abs(x) / 0.72 + abs(y) <= 0.95,
+        # A book open near the middle, resting on its spine: the covers flat along the bottom, reaching a little
+        # past the pages, and over them the two page blocks, their tops arched as an unbroken spine holds them.
+        "book": open_book,
+        "ring": lambda x, y: 0.9 - line <= math.hypot(x, y) <= 0.9,
+        "frame": lambda x, y: max(abs(x), abs(y)) <= 0.85 and max(abs(x), abs(y)) >= 0.85 - line,
+        "up": lambda x, y: y <= 0.75 and abs(x) <= (y + 0.85) * 0.55,
+        "down": lambda x, y: y >= -0.75 and abs(x) <= (0.85 - y) * 0.55,
+    }
+    for name, inside in glyphs.items():
+        save_white(os.path.join(out, f"poi_{name}.png"), coverage(inside))
+
+    # The beginner points: the game's New Adventurer mark, a fletching of two vanes in a V pointing down, split down the
+    # middle, the left vane yellow and the right green. Coloured here, so the mod draws it untinted (a white tint).
+    def fletching(x, y):
+        ax = abs(x)
+        if ax < 0.05 or ax > 0.75:          # the split down the middle, and the outer edges
+            return False
+        top = -0.85 + (0.85 - 0.45) * (0.75 - ax) / 0.75  # the notch: from the corners down to the middle
+        bottom = 0.1 + (0.9 - 0.1) * (0.75 - ax) / 0.75   # the point: from the sides down to the middle
+        return top <= y <= bottom
+
+    def vane_colour(px, py):
+        return (255, 210, 0) if px < SIZE // 2 else (60, 185, 80)
+
+    save_coloured(os.path.join(out, "poi_fletching.png"), coverage(fletching), vane_colour)
+    print(f"{out}/dot.png, {out}/target.png, {out}/poi_{{{','.join(glyphs)},fletching}}.png ({SIZE} px)")
 
 
 if __name__ == "__main__":

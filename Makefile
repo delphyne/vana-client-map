@@ -43,7 +43,7 @@ check-python:
 
 check: check-python
 	@if command -v $(LUAC) >/dev/null; then \
-	  $(LUAC) -p init.lua && echo "init.lua: Lua syntax ok"; \
+	  $(LUAC) -p init.lua && echo "init.lua: Lua syntax ok" && tools/check-globals.sh $(LUAC); \
 	else \
 	  echo "init.lua: $(LUAC) not found, Lua syntax not checked (Homebrew: brew install lua)"; \
 	fi
