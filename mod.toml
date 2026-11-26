@@ -1,0 +1,152 @@
+name = "Map"
+version = "0.1.0"
+description = "A square minimap you can drag anywhere and size apart from the UI scale, with dots, coordinates and the Wide Scan target."
+authors = ["delphyne"]
+# input.capture: the wheel over the minimap zooms it instead of reaching the game.
+permissions = ["input.capture"]
+
+[settings.on]
+type = "bool"
+default = true
+label = "Map"
+help = "Shows the minimap. Drag it with the left mouse button to move it (//vmap lock stops that); the wheel over it zooms."
+
+[settings.size]
+type = "int"
+default = 220
+min = 100
+max = 600
+step = 10
+label = "Map Size"
+help = "The minimap's width and height in window pixels, before Map Scale. Not tied to the UI's scale unless Follow UI Scale is on."
+
+[settings.scale]
+type = "number"
+default = 1.0
+values = [0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+options = ["50%", "60%", "70%", "75%", "80%", "90%", "100%", "110%", "125%", "150%", "175%", "200%", "250%", "300%"]
+label = "Map Scale"
+help = "Grows or shrinks the whole minimap, its dots and its text, independently of the UI's scale."
+
+[settings.follow_ui]
+type = "bool"
+default = false
+label = "Follow UI Scale"
+help = "Also multiply the minimap's size by the UI's scale, as the game's own windows grow with it."
+
+[settings.opacity]
+type = "number"
+default = 1.0
+values = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+options = ["20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"]
+label = "Map Opacity"
+help = "How see-through the map image is. Dots, the marker and the frame stay solid."
+
+[settings.dots]
+type = "bool"
+default = true
+label = "Dots"
+help = "Players, NPCs and monsters as the compass radar shows them, in its colours; your target ringed; names on hover."
+
+[settings.coords]
+type = "bool"
+default = true
+label = "Coordinates"
+help = "Your map position and grid square under the minimap, as (x, y) F-7."
+
+[settings.track]
+type = "bool"
+default = true
+label = "Wide Scan Target"
+help = "A plus at the Wide Scan target you are tracking, pinned to the minimap's edge in its direction while it is out of view."
+
+[settings.hide_on_map]
+type = "bool"
+default = true
+label = "Hide With Game Map"
+help = "Hides the minimap while the game's own map window is open."
+
+[settings.hide_on_event]
+type = "bool"
+default = true
+label = "Hide During Events"
+help = "Hides the minimap while an event (a cutscene, an NPC's talk) is under way."
+
+[settings.frame]
+type = "bool"
+default = true
+label = "Frame Art"
+help = "FFXIDB's square frame with its N tab and soft inner shadow (made by tools/make-art.sh). Off, or without the art: a plain line."
+
+# The coordinate label, placed as FFXIDB places it: halign / valign pick the frame edge, x / y move the label's box
+# from that edge into the frame (pixels, grown with Map Scale). Colours are #AARRGGBB or #RRGGBB, as in FFXIDB.
+[settings.coords_valign]
+type = "enum"
+options = ["bottom", "top", "center"]
+default = "bottom"
+label = "Coordinates Edge (Vertical)"
+help = "Which edge of the frame the label's Y offset counts from: its box's bottom on the frame's bottom, top on top, or centred."
+
+[settings.coords_halign]
+type = "enum"
+options = ["center", "left", "right"]
+default = "center"
+label = "Coordinates Edge (Horizontal)"
+help = "Which edge of the frame the label's X offset counts from: centred, its box's left on the frame's left, or right on right."
+
+[settings.coords_x]
+type = "int"
+default = 0
+min = -100
+max = 100
+step = 1
+label = "Coordinates X"
+help = "Pixels from the chosen edge, into the frame (to the right when centred). Negative moves out."
+
+[settings.coords_y]
+type = "int"
+default = 0
+min = -100
+max = 100
+step = 1
+label = "Coordinates Y"
+help = "Pixels from the chosen edge, into the frame (down when centred). Negative moves out: -30 with bottom puts it under the map."
+
+[settings.coords_size]
+type = "int"
+default = 0
+min = 0
+max = 72
+step = 1
+label = "Coordinates Size"
+help = "The text's line height in pixels; 0 sizes it with the map."
+
+[settings.coords_font]
+type = "enum"
+options = ["UI", "Game", "Regular", "Bold"]
+default = "UI"
+label = "Coordinates Font"
+help = "The interface's font, the game's, or the modern UI's regular or bold face."
+
+[settings.coords_textcolour]
+type = "string"
+default = "#FFFFFFFF"
+label = "Coordinates Text Colour"
+help = "#AARRGGBB or #RRGGBB."
+
+[settings.coords_bgcolour]
+type = "string"
+default = "#A0202020"
+label = "Coordinates Background"
+help = "#AARRGGBB or #RRGGBB; #00000000 for none."
+
+[commands.vmap]
+help = "The minimap: where it is and whether it moves."
+args = ""
+forms = [
+  { args = "lock", help = "Stops dragging from moving it." },
+  { args = "unlock", help = "Lets a left drag move it again." },
+  { args = "reset", help = "Puts it back in the top right corner and resets the zoom." },
+  { args = "zoom <map pixels>", help = "How many map pixels it spans, 48 to 512 (the wheel over it does the same)." },
+  { args = "shot", help = "A screenshot with the interface, in the game folder's screenshots/map." },
+]

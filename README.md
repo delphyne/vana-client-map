@@ -1,0 +1,95 @@
+# vana-client-map
+
+A minimap mod for [vana-client](https://github.com/lenonk/vana-client), modelled on the FFXIDB minimap
+patches ([ffxidb-minimap-patches](../ffxidb-minimap-patches)), for what the client's own minimap does not do:
+
+- **Drag it anywhere, in the classic UI too.** The client's minimap is an edge window, fixed in its corner
+  in the classic UI; this one is drawn with HUD elements, so a left drag puts it anywhere in either
+  interface. The place is remembered from the nearer screen edges, so a map in the bottom right stays
+  there when the window size changes.
+- **Its own size and scale.** HUD sizes are window pixels, independent of the UI's scale. *Map Size*
+  (pixels) times *Map Scale* sets it; *Follow UI Scale* makes it grow with the UI as well, if wanted.
+  The coordinate line is sized to match the map, not the UI.
+
+And what the FFXIDB version has:
+
+- FFXIDB's square frame art, laid as FFXIDB lays it, from the outside in: the blue line, its light
+  inner haze, and the map reaching from the line on one side to the line on the other, under the haze
+  (the 248-texel frame around the 200-texel map, the line's inner edge on the map's edge). *Map Size*
+  is the map's side; the frame reaches about 12 % past it. Made from your FFXIDB art by
+  `tools/make-art.sh`, which also flattens the N tab's top, a curve left over from the round frame; a
+  plain line without the art,
+- the zone map with your marker, zoomed with the wheel over it (48 to 512 map pixels across); the view
+  stops at the map image's edges, so there are no black margins, and near an edge your marker moves
+  off the centre as on the game's map,
+- the compass radar's dots in its colours, the target ringed, names on hover,
+- the map position and grid square, `(x, y) F-7`, placed as FFXIDB places it (below),
+- a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction,
+- hidden while the game's own map window is open, during events (cutscenes, NPC talk), and where there
+  is no map (a Mog House, where the client still holds the last zone's map).
+
+## Install
+
+The frame art first (from ffxidb-minimap-patches' `out/round_frame_101.png`, or pass that PNG):
+
+```sh
+tools/make-art.sh
+```
+
+The mod is this folder. Link it into the client's mods folder (macOS shown; on Linux the folder is
+`~/.local/share/vana-client/mods`):
+
+```sh
+ln -s ~/scm/github/delphyne/vana-client-map \
+  ~/Library/Application\ Support/vana-client/mods/map
+```
+
+Then in the client: Config → Settings → Mods, switch on **Map**, and `/lua load map`
+(or log in again). Turn off the client's own Minimap on the Extras page's Maps tab, or both draw.
+
+## Use
+
+- **Move:** drag it with the left mouse button. `//vmap lock` stops that, `//vmap unlock` allows it again.
+- **Zoom:** the wheel over it, or `//vmap zoom <48-512>`.
+- **Reset:** `//vmap reset` puts it back in the top right corner and resets the zoom.
+- **Screenshot:** `//vmap shot` saves the next frame with the interface to the game folder's
+  `screenshots/map/` (the game's own screenshot key only works with the interface hidden).
+- **Settings** (Config → Extras → Map, or `/lua set map <key> <value>`): `on`, `size` (pixels,
+  100-600), `scale` (50-300 %), `follow_ui`, `opacity`, `frame`, `dots`, `coords`, `track`,
+  `hide_on_map`, `hide_on_event`.
+- **The coordinate label**, with FFXIDB's semantics: `coords_valign` (`bottom`, `top`, `center`) and
+  `coords_halign` (`center`, `left`, `right`) pick the frame edge the label's box is laid against;
+  `coords_x` / `coords_y` move it from there into the frame (negative: out; pixels, grown with Map
+  Scale). `coords_size` (line height in pixels, 0 = with the map), `coords_font` (`UI`, `Game`,
+  `Regular`, `Bold`), `coords_textcolour` and `coords_bgcolour` (`#AARRGGBB` or `#RRGGBB`). The
+  colours are text settings, which the classic Extras page does not show: set them with
+  `/lua set map coords_bgcolour #80000000`. To put the label under the map: `coords_y -30` with `bottom` (the offsets go from -100 to 100).
+
+Position, zoom and the lock are kept per account in the mod's storage; the settings are per account too.
+
+## Not yet (see ffxidb-minimap-patches for how the FFXIDB version does them)
+
+- A round map: the HUD has no mask or clipping, so `hud.map` is always a rectangle.
+- The full-screen map (pan, zoom, opacity while moving, gamepad). Doable with the same elements; the
+  sticks cannot be taken from the game (`input.on_pad` takes buttons only).
+- Map points of interest (home points, survival guides, zone lines): no API lists them; they would
+  have to be read from the map files with `res.dat`, and whether one is locked is not exposed.
+- Pointer coordinates on the game's own map: its zoom and pan are not exposed to mods.
+- The Wide Scan plus needs the target within entity range (`game.entity_by_tag("scan")` is nil
+  beyond it).
+
+## Status
+
+0.1.0, 2026-11-25, vana-client `03ec2022`, retail, classic UI.
+
+Confirmed in game: dragging and keeping the place across reloads, Map Size and Map Scale apart from
+the UI's scale, the wheel zoom, hiding while the game's map is open, the dots and the name of the one
+under the pointer, the frame (matched against a screenshot of the FFXIDB build: the haze and glow are
+shadow, the map darkened by half at the line), the coordinate label's offsets after the 201-value fix.
+
+Changed since last checked in game: the zoom stops at the map image's edges, the Wide Scan plus's
+centre on the frame line. Not yet checked: hiding during events and in a Mog House, the label's
+font, size and colour settings.
+
+The hover label is drawn by the mod rather than as each dot's `tip`: the dots are re-dealt every
+frame, and a tip never showed.
