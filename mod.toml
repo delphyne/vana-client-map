@@ -194,6 +194,13 @@ default = true
 label = "Map Points"
 help = "Home points, survival guides, crystals, zone lines and floor changes on both maps, named on hover."
 
+[settings.icons_style]
+type = "enum"
+options = ["Game", "Glyph"]
+default = "Game"
+label = "Map Point Style"
+help = "Game: the game's own map icons, extracted from your game files by make install (make icons); simple glyphs stand in until they are. Glyph: the simple glyphs."
+
 [settings.icons_size]
 type = "int"
 default = 14

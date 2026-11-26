@@ -230,27 +230,31 @@ local POI_ZOOM_IN, POI_ZOOM_OUT = 0.75, 0.35 -- FFXIDB's zoomcurve and shrinkcur
 -- A locked point is greyed, as the game draws it from a grey palette, rather than faded: faded, a pale icon vanished
 -- on the parchment. The blink takes it from strong to weak, never to nothing.
 local POI_LOCKED, POI_LOCKED_ON, POI_LOCKED_OFF = { 110, 110, 110 }, 235, 110 -- 15 % lighter than the first 85
--- By kind (the game's table, tpoints::KINDS): name, glyph, tint, the mask's byte offset (nil: always available), exit.
--- The glyphs are white and take the tint, except one drawn in its own colours, which a white tint leaves as it is.
+-- By kind (the game's table, tpoints::KINDS): name, glyph, tint, the mask's byte offset (nil: always available), exit,
+-- and the game's own icon (art/game/poi_<name>.png, extracted by tools/extract-icons.py: the sprite the game's map
+-- draws for the kind, client/map.rs ICON_SPRITE). The glyphs are white and take the tint, except one drawn in its own
+-- colours, which a white tint leaves as it is; the game's icons are drawn in their own colours too.
 local POI_KINDS = {
-  [0] = { "Home Point", "crystal", { 120, 205, 255 }, 0x00 },
-  { "Telepoint", "crystal", { 190, 150, 255 }, 0x30 },
-  { "Survival Guide", "book", { 185, 105, 40 }, 0x10 }, -- leather brown: a pale tint vanished on the parchment
-  { "Waypoint", "crystal", { 120, 255, 205 }, 0x20 },
+  [0] = { "Home Point", "crystal", { 120, 205, 255 }, 0x00, false, "home" },
+  { "Telepoint", "crystal", { 190, 150, 255 }, 0x30, false, "home" },
+  { "Survival Guide", "book", { 185, 105, 40 }, 0x10, false, "guide" }, -- leather brown: pale vanished on parchment
+  { "Waypoint", "crystal", { 120, 255, 205 }, 0x20, false, "waypoint" },
   -- The New Adventurer mark, coloured in its image (yellow and green vanes), so tinted white: drawn as it is.
-  { "Beginner", "fletching", { 255, 255, 255 }, nil },
-  { "Zone Line", "frame", { 255, 255, 255 }, nil, true },
-  { "Cavernous Maw", "ring", { 205, 130, 255 }, nil },
-  { "Up", "up", { 255, 255, 255 }, nil, true },
-  { "Down", "down", { 255, 255, 255 }, nil, true },
-  { "Cavernous Maw", "ring", { 205, 130, 255 }, 0x34 },
-  { "Eschan Portal", "crystal", { 255, 175, 95 }, 0x38 },
-  { "Ethereal Ingress", "crystal", { 255, 125, 205 }, nil },
+  { "Beginner", "fletching", { 255, 255, 255 }, nil, false, "beginner" },
+  { "Zone Line", "frame", { 255, 255, 255 }, nil, true, "waypoint" },
+  { "Cavernous Maw", "ring", { 205, 130, 255 }, nil, false, "maw" },
+  { "Up", "up", { 255, 255, 255 }, nil, true, "up" },
+  { "Down", "down", { 255, 255, 255 }, nil, true, "down" },
+  { "Cavernous Maw", "ring", { 205, 130, 255 }, 0x34, false, "maw" },
+  { "Eschan Portal", "crystal", { 255, 175, 95 }, 0x38, false, "waypoint" },
+  { "Ethereal Ingress", "crystal", { 255, 125, 205 }, nil, false, "waypoint" },
 }
+local WHITE = { 255, 255, 255 }
 
 local poi_by_zone      -- zone -> list of points; nil until read (res.dat is not available in the lobby)
 local poi_shown = {}   -- pool prefix -> how many of its elements are visible
 local poi_paths = {}   -- element id -> the image it was made with
+local game_icon_missing = {} -- art/game/poi_<name>.png that would not load: the glyph stands in
 
 local function kind_of(k)
   return POI_KINDS[k] or POI_KINDS[0] -- kinds past the table read row 0, as the game does
@@ -401,12 +405,19 @@ local function draw_points(prefix, layer, m, to_screen, bx, by, bw, size, placed
         if sx >= bx + half and sx <= bx + bw - half and sy >= by + half and sy <= by + bw - half then
           n = n + 1
           local id = prefix .. n
-          local path = "art/poi_" .. k[2] .. ".png"
+          -- The game's icon when chosen and extracted, else the glyph.
+          local game = settings.get("icons_style") == "Game" and not game_icon_missing[k[6]]
+          local path = game and ("art/game/poi_" .. k[6] .. ".png") or ("art/poi_" .. k[2] .. ".png")
           if poi_paths[id] ~= path then
-            hud.image(id, { visible = false, layer = layer, path = path })
+            if not pcall(hud.image, id, { visible = false, layer = layer, path = path }) then
+              game_icon_missing[k[6]] = true
+              game = false
+              path = "art/poi_" .. k[2] .. ".png"
+              hud.image(id, { visible = false, layer = layer, path = path })
+            end
             poi_paths[id] = path
           end
-          local c = open and k[3] or POI_LOCKED
+          local c = open and (game and WHITE or k[3]) or POI_LOCKED
           local a = open and 255 or (blink_on and POI_LOCKED_ON or POI_LOCKED_OFF)
           hud.set(id, { visible = true, x = sx - half, y = sy - half, w = size, h = size,
             colour = { c[1], c[2], c[3], a } })

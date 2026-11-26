@@ -3,7 +3,8 @@
 #   make install      check the mod, then link this folder into vana-client's mods folder as "map"
 #   make uninstall    remove that link
 #   make check        Lua syntax (with luac, if installed) and mod.toml's rules (tools/check.py)
-#   make dots         remake art/dot.png and art/target.png (tools/make-dots.py)
+#   make icons        extract the game's own map icons from your game files into art/game/ (needs vana-client)
+#   make dots         remake art/dot.png, art/target.png and the art/poi_*.png glyphs (tools/make-dots.py)
 #   make frame        remake art/square_frame.png from FFXIDB's round frame (needs ffxidb-minimap-patches)
 #
 # The art is committed, so a fresh clone needs only `make install`. The Python tools use the standard library only:
@@ -15,6 +16,11 @@ MOD_NAME ?= map
 PYTHON ?= python3
 LUAC ?= luac
 FFXIDB_REPO ?= $(CURDIR)/../ffxidb-minimap-patches
+# vana-client, for `make icons` (its ui-dump reads your game files): on PATH, where it installs itself on Linux, or a
+# build in a vana-client checkout beside this one (~/scm/github/lenonk/vana-client next to ~/scm/github/<you>/...).
+VANA_CLIENT ?= $(firstword $(shell command -v vana-client 2>/dev/null) \
+  $(wildcard $(HOME)/.local/share/vana-client/vana-client) \
+  $(wildcard $(CURDIR)/../../lenonk/vana-client/target/release/vana-client))
 
 # vana-client's data folder (dirs::data_dir): macOS ~/Library/Application Support, Linux $XDG_DATA_HOME or
 # ~/.local/share; its mods are in vana-client/mods there.
@@ -28,13 +34,14 @@ MODS_DIR ?= $(DATA_DIR)/vana-client/mods
 LINK = $(MODS_DIR)/$(MOD_NAME)
 
 .DEFAULT_GOAL := help
-.PHONY: help install uninstall check check-python dots frame
+.PHONY: help install uninstall check check-python icons dots frame
 
 help:
 	@echo "make install     check the mod, then link it into $(MODS_DIR) as '$(MOD_NAME)'"
 	@echo "make uninstall   remove that link"
 	@echo "make check       Lua syntax and mod.toml's rules"
-	@echo "make dots        remake art/dot.png and art/target.png"
+	@echo "make icons       extract the game's map icons into art/game/ (vana-client: $(if $(VANA_CLIENT),$(VANA_CLIENT),not found, set VANA_CLIENT=...))"
+	@echo "make dots        remake the dot, target and glyph images"
 	@echo "make frame       remake art/square_frame.png (needs $(FFXIDB_REPO))"
 
 check-python:
@@ -52,6 +59,11 @@ check: check-python
 # A link, not a copy: `git pull` here updates the mod, and /lua reload $(MOD_NAME) loads it. An existing link is
 # repointed; anything else under that name is left alone.
 install: check
+	@if [ -n "$(VANA_CLIENT)" ] && [ -x "$(VANA_CLIENT)" ]; then \
+	  $(MAKE) --no-print-directory icons || echo "Game icons not extracted (see above); the mod uses its glyphs until they are."; \
+	else \
+	  echo "vana-client not found: game icons not extracted, the mod uses its glyphs. Later: make icons VANA_CLIENT=/path/to/vana-client"; \
+	fi
 	@mkdir -p "$(MODS_DIR)"
 	@if [ -L "$(LINK)" ]; then \
 	  ln -sfn "$(CURDIR)" "$(LINK)" && echo "relinked $(LINK) -> $(CURDIR)"; \
@@ -71,6 +83,11 @@ uninstall:
 	else \
 	  echo "$(LINK) is not installed"; \
 	fi
+
+# The game's own map icons, from your game files (Square Enix's art: art/game/ is not committed).
+icons: check-python
+	@[ -n "$(VANA_CLIENT)" ] && [ -x "$(VANA_CLIENT)" ] || { echo "vana-client not found: make icons VANA_CLIENT=/path/to/vana-client" >&2; exit 1; }
+	@$(PYTHON) -I tools/extract-icons.py "$(VANA_CLIENT)" art/game
 
 dots: check-python
 	@$(PYTHON) -I tools/make-dots.py art

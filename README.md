@@ -38,9 +38,10 @@ And what the FFXIDB version has:
   the game's map does (permission `packets.write`): `On Login` a few seconds after logging in, `On
   Login and Update` also after talking to a home point, survival guide, waypoint and the like. The
   default, `None`, never sends anything; the others send a packet the game itself sends only when
-  its map opens. The icons are simple glyphs for now (`art/poi_*.png`, from
-  `tools/make-dots.py`), white and tinted per kind, except the beginner points' New Adventurer mark,
-  drawn in its own yellow and green; the game's own sprites are the next step. Sizes: *Map Point Size* on the
+  its map opens. The icons are the game's own map
+  sprites (*Map Point Style* `Game`), extracted from your game files at install (below); until they
+  are, or with `Glyph`, simple glyphs stand in (`art/poi_*.png`, from `tools/make-dots.py`), white
+  and tinted per kind, except the New Adventurer mark, drawn in its own yellow and green. Sizes: *Map Point Size* on the
   minimap, *Full Map Point Size* on the full map, both growing gently with the zoom (FFXIDB's curves),
 - hidden while the game's own map window is open, during events (cutscenes, NPC talk), and where there
   is no map (a Mog House, where the client still holds the last zone's map).
@@ -53,7 +54,8 @@ cd vana-client-map
 make install
 ```
 
-`make install` checks the mod (Lua syntax if `luac` is installed, and `mod.toml`'s rules), then links
+`make install` checks the mod (Lua syntax and stray globals if `luac` is installed, and `mod.toml`'s
+rules), extracts the game's own map icons from your game files (below), then links
 this folder into vana-client's mods folder as `map`: `~/Library/Application Support/vana-client/mods`
 on macOS, `$XDG_DATA_HOME` or `~/.local/share/vana-client/mods` on Linux (`MODS_DIR=...` overrides).
 It is a link, so `git pull` updates the mod and `/lua reload map` loads it. Needs `make` and Python
@@ -62,8 +64,17 @@ It is a link, so `git pull` updates the mod and `/lua reload map` loads it. Need
 Then in the client: Config → Settings → Mods, switch on **Map**, and `/lua load map` (or log in
 again). Turn off the client's own Minimap on the Extras page's Maps tab, or both draw.
 
-Other targets: `make uninstall` removes the link, `make check` runs the checks alone, `make dots`
-remakes the round dot and target images, `make frame` the frame art.
+The game's map icons are Square Enix's art, so they are not in the repo: `make install` (or `make
+icons`) extracts them into `art/game/` with `tools/extract-icons.py`, which runs vana-client's
+`ui-dump` on the in-game menu files and lays the sprites the game's map uses (`menu keytops3`
+516..526, the ids vana-client's map window draws) out again as PNGs. It needs vana-client and its
+game data: found on `PATH`, at `~/.local/share/vana-client/vana-client`, or in a vana-client checkout
+beside this one; `VANA_CLIENT=...` points elsewhere. Without it, the install goes on and the mod uses
+its glyphs.
+
+Other targets: `make uninstall` removes the link, `make check` runs the checks alone, `make icons`
+extracts the game icons, `make dots` remakes the dot, target and glyph images, `make frame` the frame
+art.
 
 The frame art, `art/square_frame.png`, is part of the repo. It was made by `tools/make-art.sh`
 (`make frame`): FFXIDB ships only a round frame; the script squares it with ffxidb-minimap-patches'
@@ -114,8 +125,6 @@ Position, zoom and the lock are kept per account in the mod's storage; the setti
 - A round map: the HUD has no mask or clipping, so `hud.map` is always a rectangle.
 - The full-screen map's gamepad controls: the sticks cannot be taken from the game (`input.on_pad`
   takes buttons only), so panning with a stick would also move the character.
-- The map points' own sprites: mods draw only PNGs from their folder, so the game's icons would have
-  to be extracted from the game files at install time.
 - Which map page a point is on, in the 20 zones with points on more than one page: `game.map()` gives
   the map's number but not its sub-map key, which the points are filed by. The mod picks the key whose
   points fall on the image shown (exact where a zone has one key); a `key` field from the client would
