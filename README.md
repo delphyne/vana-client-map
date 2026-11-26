@@ -129,7 +129,6 @@ Position, zoom and the lock are kept per account in the mod's storage; the setti
   without `game.map().key` (added to vana-client 2026-11-26; not yet upstream): the mod then picks the
   key whose points fall on the image shown, exact where a zone has one key. With `key` it shows
   exactly the points the game's map shows.
-- Pointer coordinates on the game's own map: its zoom and pan are not exposed to mods.
 - The Wide Scan plus needs the target within entity range (`game.entity_by_tag("scan")` is nil
   beyond it).
 
@@ -152,9 +151,9 @@ guide turned from locked to available after talking to them with *Map Point Requ
 Update` (a guide registers only once its conversation has gone far enough). The game's own icons,
 extracted at install, confirmed in game.
 
-Changed since last checked in game: the zoom stops at the map image's edges, the Wide Scan plus's
-centre on the frame line. Not yet checked: hiding during events and in a Mog House, the label's
-font, size and colour settings.
+Also confirmed (2026-11-26): the zoom stopping at the map image's edges, the Wide Scan plus's centre
+on the frame line, hiding during events and in a Mog House, the label's font, size and colour
+settings.
 
 The hover label is drawn by the mod rather than as each dot's `tip`: the dots are re-dealt every
 frame, and a tip never showed.
