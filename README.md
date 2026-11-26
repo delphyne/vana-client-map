@@ -33,22 +33,29 @@ And what the FFXIDB version has:
 
 ## Install
 
-The frame art, `art/square_frame.png`, is part of the repo. It was made by `tools/make-art.sh`:
-FFXIDB ships only a round frame; the script squares it with ffxidb-minimap-patches'
-`make_square_art.py`, flattens the N tab's top and turns the translucent glow and haze into shadow.
-Run it again only to remake the art (it needs ffxidb-minimap-patches' `out/round_frame_101.png`, or
-that PNG passed to it).
-
-The mod is this folder. Link it into the client's mods folder (macOS shown; on Linux the folder is
-`~/.local/share/vana-client/mods`):
-
 ```sh
-ln -s ~/scm/github/delphyne/vana-client-map \
-  ~/Library/Application\ Support/vana-client/mods/map
+git clone git@github.com:delphyne/vana-client-map.git
+cd vana-client-map
+make install
 ```
 
-Then in the client: Config → Settings → Mods, switch on **Map**, and `/lua load map`
-(or log in again). Turn off the client's own Minimap on the Extras page's Maps tab, or both draw.
+`make install` checks the mod (Lua syntax if `luac` is installed, and `mod.toml`'s rules), then links
+this folder into vana-client's mods folder as `map`: `~/Library/Application Support/vana-client/mods`
+on macOS, `$XDG_DATA_HOME` or `~/.local/share/vana-client/mods` on Linux (`MODS_DIR=...` overrides).
+It is a link, so `git pull` updates the mod and `/lua reload map` loads it. Needs `make` and Python
+3.11 or newer; the tools use the standard library only, so there is no virtualenv to set up.
+
+Then in the client: Config → Settings → Mods, switch on **Map**, and `/lua load map` (or log in
+again). Turn off the client's own Minimap on the Extras page's Maps tab, or both draw.
+
+Other targets: `make uninstall` removes the link, `make check` runs the checks alone, `make dots`
+remakes the round dot and target images, `make frame` the frame art.
+
+The frame art, `art/square_frame.png`, is part of the repo. It was made by `tools/make-art.sh`
+(`make frame`): FFXIDB ships only a round frame; the script squares it with ffxidb-minimap-patches'
+`make_square_art.py`, flattens the N tab's top and turns the translucent glow and haze into shadow.
+Run it again only to remake the art (it needs a checkout of ffxidb-minimap-patches beside this one,
+`FFXIDB_REPO=...` to point elsewhere, with its `out/round_frame_101.png` built).
 
 ## Use
 
