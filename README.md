@@ -16,9 +16,9 @@ And what the FFXIDB version has:
 - FFXIDB's square frame art, laid as FFXIDB lays it, from the outside in: the blue line, its light
   inner haze, and the map reaching from the line on one side to the line on the other, under the haze
   (the 248-texel frame around the 200-texel map, the line's inner edge on the map's edge). *Map Size*
-  is the map's side; the frame reaches about 12 % past it. Made from your FFXIDB art by
-  `tools/make-art.sh`, which also flattens the N tab's top, a curve left over from the round frame; a
-  plain line without the art,
+  is the map's side; the frame reaches about 12 % past it. Generated from FFXIDB's
+  round frame by `tools/make-art.sh` (in `art/`), which also flattens the N tab's top, a curve left
+  over from the round frame; a plain line when *Frame Art* is off,
 - the zone map with your marker, zoomed with the wheel over it (48 to 512 map pixels across); the view
   stops at the map image's edges, so there are no black margins, and near an edge your marker moves
   off the centre as on the game's map,
@@ -30,11 +30,11 @@ And what the FFXIDB version has:
 
 ## Install
 
-The frame art first (from ffxidb-minimap-patches' `out/round_frame_101.png`, or pass that PNG):
-
-```sh
-tools/make-art.sh
-```
+The frame art, `art/square_frame.png`, is part of the repo. It was made by `tools/make-art.sh`:
+FFXIDB ships only a round frame; the script squares it with ffxidb-minimap-patches'
+`make_square_art.py`, flattens the N tab's top and turns the translucent glow and haze into shadow.
+Run it again only to remake the art (it needs ffxidb-minimap-patches' `out/round_frame_101.png`, or
+that PNG passed to it).
 
 The mod is this folder. Link it into the client's mods folder (macOS shown; on Linux the folder is
 `~/.local/share/vana-client/mods`):

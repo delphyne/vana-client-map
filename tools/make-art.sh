@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Make the minimap's frame art from FFXIDB's own, as ffxidb-minimap-patches does for its square mode: the plugin's
 # round frame (resource 101, extracted by that repo's build into out/round_frame_101.png) turned square by its
-# patch/make_square_art.py. The result goes to art/ (git-ignored: no game or plugin art is checked in).
+# patch/make_square_art.py, then the N tab and the shading fixed up below. The result is art/square_frame.png, which is
+# committed: FFXIDB has no square frame, this one is generated here.
 #
 #   tools/make-art.sh [round_frame_101.png]
 #

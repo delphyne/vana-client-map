@@ -12,4 +12,6 @@
   `minimap` and `map-overlay` mods (in the mods folder) are the closest examples.
 - The FFXIDB version (`../ffxidb-minimap-patches`) is the model for behaviour and settings; the README
   lists what is not possible through the API yet, and why.
+- `art/square_frame.png` is committed (FFXIDB has no square frame; `tools/make-art.sh` generates
+  this one). After changing the script, run it and commit the new PNG with it.
 - The client logs to `~/Library/Application Support/vana-client/vana-client.log` (Lua errors included).
