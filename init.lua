@@ -508,7 +508,9 @@ local function draw_coords(mx, my, mw, me)
 
   -- Any font name hud.text does not know is the UI's font, which "ui" asks for (nil would keep the last one).
   local font = ({ Game = "game", Regular = "regular", Bold = "bold" })[settings.get("coords_font")] or "ui"
-  local tx, ty = bx - off.x, by - off.y
+  -- On whole pixels: hud.bounds is rounded, so from a fractional x, y the offset it gives carries that frame's
+  -- rounding, which moved the next frame's label a pixel one way or the other, every frame.
+  local tx, ty = math.floor(bx - off.x + 0.5), math.floor(by - off.y + 0.5)
   hud.set("coords", {
     visible = true, x = tx, y = ty, text = text, size = size, font = font,
     colour = colour_of(settings.get("coords_textcolour"), { 255, 255, 255, 255 }),
