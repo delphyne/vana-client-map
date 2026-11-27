@@ -142,13 +142,67 @@ local function ring_at(id, sx, sy, r, d, colour)
   end
 end
 
+-- Our marker: an arrowhead drawn with hud.tri, above the map points and dots, pointing the way we face. The client's
+-- own marker (hud.map's `me`) draws only with the map image, under them; on a map element of its own with alpha 0 it
+-- is drawn as over no map, light on the parchment. Two triangles each for the fill and, under it, a light edge a
+-- little larger, so it shows on the parchment and on dark ground alike. Without hud.tri, the client's marker.
+local ME_FILL = { 140, 22, 12, 255 }
+local ME_EDGE = { 255, 236, 200, 235 }
+local me_tris = false -- hud.tri exists: our arrow, not the client's marker
+-- Its elements, the edge first (drawn under the fill on the same layer); in FIXED / FULL_FIXED only when made.
+local ARROW_PARTS = { "_edge1", "_edge2", "_fill1", "_fill2" }
+
+-- The arrow's corners, `len` window pixels from tip to tail, about (0, 0) at its middle, facing `heading` (0 east,
+-- pi/2 south: screen y goes down, as south does on the map), grown by `grow` pixels all round: tip, left, notch, right.
+local function arrow(len, heading, grow)
+  local c, s = math.cos(heading), math.sin(heading)
+  local function at(f, l) -- f forward, l to the left, in units of len
+    return (f * len) * c + (l * len) * s, (f * len) * s - (l * len) * c
+  end
+  local g = grow / len
+  local tx, ty = at(0.55 + g * 1.6, 0)
+  local lx, ly = at(-0.45 - g, 0.42 + g * 1.2)
+  local nx, ny = at(-0.2 - g * 0.4, 0)
+  local rx, ry = at(-0.45 - g, -0.42 - g * 1.2)
+  return tx, ty, lx, ly, nx, ny, rx, ry
+end
+
+local function arrow_part(id, x, y, tx, ty, ax, ay, nx, ny, colour)
+  hud.set(id, { visible = true, x = x, y = y, x1 = tx, y1 = ty, x2 = ax, y2 = ay, x3 = nx, y3 = ny, colour = colour })
+end
+
+-- Draws pool `prefix` (prefix_edge1.., prefix_fill1..) at (x, y), `len` long; nil x hides it.
+local function draw_arrow(prefix, x, y, len, heading)
+  if not x then
+    for _, part in ipairs(ARROW_PARTS) do hud.set(prefix .. part, { visible = false }) end
+    return
+  end
+  local edge = math.max(1, len / 8)
+  local tx, ty, lx, ly, nx, ny, rx, ry = arrow(len, heading, edge)
+  arrow_part(prefix .. "_edge1", x, y, tx, ty, lx, ly, nx, ny, ME_EDGE)
+  arrow_part(prefix .. "_edge2", x, y, tx, ty, nx, ny, rx, ry, ME_EDGE)
+  tx, ty, lx, ly, nx, ny, rx, ry = arrow(len, heading, 0)
+  arrow_part(prefix .. "_fill1", x, y, tx, ty, lx, ly, nx, ny, ME_FILL)
+  arrow_part(prefix .. "_fill2", x, y, tx, ty, nx, ny, rx, ry, ME_FILL)
+end
+
 -- Showing and hiding --------------------------------------------------------------------------------------------------
 
 local function make()
-  -- Our marker goes over the map points, as in FFXIDB: the map draws without it, and a second map, its image fully
-  -- transparent (a map's alpha leaves its marker solid), draws only the marker, above the points and dots.
+  -- Our marker goes over the map points, as in FFXIDB: the map draws without it, and our arrow (above) over them. A
+  -- client without hud.tri gets its own marker on a second map, its image transparent: light, but above the points.
+  me_tris = hud.tri ~= nil
+  if me_tris and FIXED[#FIXED] ~= "me_fill2" then
+    for _, part in ipairs(ARROW_PARTS) do
+      FIXED[#FIXED + 1] = "me" .. part
+      FULL_FIXED[#FULL_FIXED + 1] = "fme" .. part
+    end
+  end
   hud.map("map", { visible = false, layer = 1, me = false })
-  hud.map("map_me", { visible = false, layer = 4, me = true, alpha = 0 })
+  hud.map("map_me", { visible = false, layer = 4, me = not me_tris, alpha = 0 })
+  if me_tris then
+    for _, part in ipairs(ARROW_PARTS) do hud.tri("me" .. part, { visible = false, layer = 4 }) end
+  end
   round_dots = pcall(hud.image, "dot1", { visible = false, layer = 2, path = DOT_ART })
     and pcall(hud.image, "ring", { visible = false, layer = 3, path = TARGET_ART })
   for i = 1, MAX_DOTS do
@@ -168,7 +222,10 @@ local function make()
   hud.text("hover", { visible = false, layer = 8, align = "left", bg = { 0, 0, 0, 190 }, shadow = true })
 
   hud.map("full_map", { visible = false, layer = 20, me = false })
-  hud.map("full_me", { visible = false, layer = 23, me = true, alpha = 0 })
+  hud.map("full_me", { visible = false, layer = 23, me = not me_tris, alpha = 0 })
+  if me_tris then
+    for _, part in ipairs(ARROW_PARTS) do hud.tri("fme" .. part, { visible = false, layer = 23 }) end
+  end
   for i = 1, FULL_MAX_DOTS do
     if round_dots then
       hud.image("fdot" .. i, { visible = false, layer = 21, path = DOT_ART })
@@ -540,7 +597,7 @@ local function update()
   local view = { x = mx / ppu, z = -my / ppu }
 
   hud.set("map", { visible = true, x = x, y = y, w = w, h = w, span = sp, centre = view, alpha = settings.get("opacity") })
-  hud.set("map_me", { visible = true, x = x, y = y, w = w, h = w, span = sp, centre = view, alpha = 0 })
+  hud.set("map_me", { visible = not me_tris, x = x, y = y, w = w, h = w, span = sp, centre = view, alpha = 0 })
   draw_frame(x, y, w)
   shown = true
 
@@ -549,6 +606,11 @@ local function update()
   local cx, cy = x + w / 2, y + w / 2
   local function to_screen(pos)
     return cx + (pos.x - view.x) * k, cy - (pos.z - view.z) * k
+  end
+  -- Our arrow; the view never leaves the image, so we are always on it.
+  if me_tris then
+    local ax, ay = to_screen(me.pos)
+    draw_arrow("me", ax, ay, math.max(8, w / 14), me.heading or 0)
   end
 
   -- Dots: what the compass radar shows, in its colours, the target ringed.
@@ -772,12 +834,18 @@ local function full_update(info, dt)
 
   local view = { x = full.cx / ppu, z = -full.cy / ppu }
   hud.set("full_map", { visible = true, x = x, y = y, w = side, h = side, span = full.span, centre = view, alpha = full.alpha })
-  hud.set("full_me", { visible = true, x = x, y = y, w = side, h = side, span = full.span, centre = view, alpha = 0 })
+  hud.set("full_me", { visible = not me_tris, x = x, y = y, w = side, h = side, span = full.span, centre = view, alpha = 0 })
 
   local k = ppu * side / full.span
   local mx, my = x + side / 2, y + side / 2
   local function to_screen(pos)
     return mx + (pos.x - view.x) * k, my - (pos.z - view.z) * k
+  end
+  -- Our arrow, while the view (which pans away from us) has us on it.
+  if me_tris then
+    local ax, ay = to_screen(me.pos)
+    local inside = ax >= x and ax < x + side and ay >= y and ay < y + side
+    draw_arrow("fme", inside and ax or nil, ay, math.max(10, side / 40), me.heading or 0)
   end
 
   -- Map points first, under the dots: Full Map Point Size showing the whole map, grown gently as it zooms in.
