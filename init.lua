@@ -1075,10 +1075,28 @@ commands.register("vmap", function(word, value)
   storage.save()
 end)
 
+-- Unowned Maps: the client's all_maps switch, under which every map counts as owned, so hud.map draws the map itself
+-- rather than the game's NO MAP. It is the client's, not this mod's: the game's map window opens those maps too while
+-- it is on. Turned off only if we turned it on (another mod may want it); the client puts it back when we unload.
+local all_maps_ours = false
+local function apply_all_maps()
+  local want = settings.get("all_maps")
+  local ok, now = pcall(client.option, "all_maps")
+  if not ok then return end -- a client without the switch
+  if want and not now then
+    all_maps_ours = pcall(client.set_option, "all_maps", true)
+  elseif not want and all_maps_ours then
+    pcall(client.set_option, "all_maps", false)
+    all_maps_ours = false
+  end
+end
+
 make()
 apply_full_key()
+apply_all_maps()
 events.on("settings_changed", function(key)
   if key == "full_key" then apply_full_key() end
+  if key == "all_maps" then apply_all_maps() end
 end)
 
 -- One map at a time: while the full map is open the minimap is hidden.

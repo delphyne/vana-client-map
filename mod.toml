@@ -63,6 +63,12 @@ default = true
 label = "Wide Scan Target"
 help = "A plus at the Wide Scan target you are tracking, pinned to the minimap's edge in its direction while it is out of view."
 
+[settings.all_maps]
+type = "bool"
+default = true
+label = "Unowned Maps"
+help = "Shows a zone's map on the minimap and full map without its key item, as FFXIDB does, instead of the game's NO MAP. The client's switch for it also lets the game's own map window open those maps while it is on."
+
 [settings.hide_on_map]
 type = "bool"
 default = true

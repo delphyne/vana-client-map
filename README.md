@@ -43,6 +43,9 @@ And what the FFXIDB version has:
   are, or with `Glyph`, simple glyphs stand in (`art/poi_*.png`, from `tools/make-dots.py`), white
   and tinted per kind, except the New Adventurer mark, drawn in its own yellow and green. Sizes: *Map Point Size* on the
   minimap, *Full Map Point Size* on the full map, both growing gently with the zoom (FFXIDB's curves),
+- maps you do not own yet, as FFXIDB shows them (*Unowned Maps*, on by default), instead of the game's NO MAP.
+  It works through the client's `all_maps` switch, which also lets the game's own map window open those maps
+  while it is on; off, the mod leaves the switch alone unless it turned it on,
 - hidden while the game's own map window is open, during events (cutscenes, NPC talk), and where there
   is no map (a Mog House, where the client still holds the last zone's map).
 
