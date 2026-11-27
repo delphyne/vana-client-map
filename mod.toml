@@ -157,7 +157,6 @@ forms = [
   { args = "unlock", help = "Lets a left drag move it again." },
   { args = "reset", help = "Puts it back in the top right corner and resets the zoom." },
   { args = "zoom <map pixels>", help = "How many map pixels it spans, 48 to 512 (the wheel over it does the same)." },
-  { args = "shot", help = "A screenshot with the interface, in the game folder's screenshots/map." },
   { args = "full", help = "Opens or closes the full-screen map (Escape closes it too)." },
 ]
 

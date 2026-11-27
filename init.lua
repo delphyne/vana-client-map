@@ -1057,17 +1057,11 @@ commands.register("vmap", function(word, value)
   elseif word == "full" then
     full_toggle()
     return
-  elseif word == "shot" then
-    -- The next frame with the interface, as a PNG in the game folder's screenshots/map (the game's own shutter only
-    -- works with the interface hidden, which hides the minimap too).
-    local name = client.screenshot("map/" .. os.date("%Y%m%d-%H%M%S"))
-    chat.add("Map: screenshot " .. name .. " (FINAL FANTASY XI/screenshots).")
-    return
   elseif word == "zoom" and tonumber(value) then
     storage.account.span = math.max(SPAN_MIN, math.min(SPAN_MAX, tonumber(value)))
     chat.add(("Map: %d map pixels across."):format(math.floor(span() + 0.5)))
   else
-    chat.add(("Map: %s, %d map pixels across, frame art %s. //vmap lock | unlock | reset | zoom <48-512> | shot | full")
+    chat.add(("Map: %s, %d map pixels across, frame art %s. //vmap lock | unlock | reset | zoom <48-512> | full")
       :format(storage.account.locked and "locked" or "a left drag moves it", math.floor(span() + 0.5),
         has_art and "loaded" or "missing (tools/make-art.sh)"))
     return

@@ -90,8 +90,6 @@ Run it again only to remake the art (it needs a checkout of ffxidb-minimap-patch
 - **Move:** drag it with the left mouse button. `//vmap lock` stops that, `//vmap unlock` allows it again.
 - **Zoom:** the wheel over it, or `//vmap zoom <48-512>`.
 - **Reset:** `//vmap reset` puts it back in the top right corner and resets the zoom.
-- **Screenshot:** `//vmap shot` saves the next frame with the interface to the game folder's
-  `screenshots/map/` (the game's own screenshot key only works with the interface hidden).
 - **Settings** (Config → Extras → Map, or `/lua set map <key> <value>`): `on`, `size` (pixels,
   100-600), `scale` (50-300 %), `follow_ui`, `opacity`, `frame`, `dots`, `coords`, `track`,
   `hide_on_map`, `hide_on_event`.
