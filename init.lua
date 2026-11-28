@@ -243,6 +243,29 @@ local function make()
   hud.text("full_label", { visible = false, layer = 24, align = "left", bg = { 0, 0, 0, 190 }, shadow = true })
 end
 
+-- A monster's dot, where the radar has every monster grey: red, or purple when somebody else has claimed it (not us,
+-- our party or alliance); a fallen one keeps the radar's colour. Whether a kind of monster attacks on sight is not
+-- something the server tells the client, so every monster free to fight is red.
+local MOB = { 224, 48, 48, 255 }
+local MOB_OTHERS = { 153, 102, 255, 255 }
+
+-- The ids a claim counts as ours for: us, our party and alliance.
+local function our_ids(me)
+  local ids = { [me.id] = true }
+  for _, m in ipairs(game.party()) do ids[m.id] = true end
+  return ids
+end
+
+-- A dot's colour: the radar's, but a monster's by its claim.
+local function dot_colour(e, ours)
+  if e.kind == "mob" and e.status ~= 2 and e.status ~= 3 then
+    local claim = e.claim or 0
+    return claim ~= 0 and not ours[claim] and MOB_OTHERS or MOB
+  end
+  local c = math.tointeger(e.radar) or 0xffffff
+  return { (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 255 }
+end
+
 local function hide_dots(from)
   for i = from, shown_dots do hud.set("dot" .. i, { visible = false }) end
   shown_dots = math.min(shown_dots, from - 1)
@@ -626,13 +649,13 @@ local function update()
   if settings.get("dots") then
     local d = math.max(3, math.floor(w / 55 + 0.5))
     local reach = (w / 2) / k * 1.5 + 10 + math.sqrt((me.pos.x - view.x) ^ 2 + (me.pos.z - view.z) ^ 2)
+    local ours = our_ids(me)
     for _, e in ipairs(game.entities({ distance = reach })) do
       if e.radar and not e.me and n < MAX_DOTS then
         local sx, sy = to_screen(e.pos)
         if sx >= ix + d and sx <= ix + iw - d and sy >= iy + d and sy <= iy + iw - d then
           n = n + 1
-          local c = math.tointeger(e.radar) or 0xffffff
-          local colour = { (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 255 }
+          local colour = dot_colour(e, ours)
           placed[poi_n + n] = { x = sx, y = sy, name = e.name }
           -- The target shows as its marker alone, no dot under the cross; it stays in placed for the hover label.
           if me.target and e.id == me.target then
@@ -857,13 +880,13 @@ local function full_update(info, dt)
   -- Every dot the radar shows, the target ringed.
   local n, ringed = 0, false
   local d = math.max(3, math.floor(side / 220 + 0.5))
+  local ours = our_ids(me)
   for _, e in ipairs(game.entities()) do
     if e.radar and not e.me and n < FULL_MAX_DOTS then
       local sx, sy = to_screen(e.pos)
       if sx >= x + d and sx <= x + side - d and sy >= y + d and sy <= y + side - d then
         n = n + 1
-        local c = math.tointeger(e.radar) or 0xffffff
-        local colour = { (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff, 255 }
+        local colour = dot_colour(e, ours)
         placed[poi_n + n] = { x = sx, y = sy, name = e.name }
         if me.target and e.id == me.target then
           hud.set("fdot" .. n, { visible = false })

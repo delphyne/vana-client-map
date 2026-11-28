@@ -22,7 +22,10 @@ And what the FFXIDB version has:
 - the zone map with your marker, zoomed with the wheel over it (48 to 512 map pixels across); the view
   stops at the map image's edges, so there are no black margins, and near an edge your marker moves
   off the centre as on the game's map,
-- the compass radar's dots in its colours, round as FFXIDB's, names on hover; your target marked with
+- the compass radar's dots in its colours, except monsters, which the radar has all grey: red, or
+  purple when somebody outside your party and alliance has claimed one (whether a monster attacks on
+  sight is not something the client is told, so every other monster is red); round as FFXIDB's, names
+  on hover; your target marked with
   a circle and a plus through it, in its own dot's colour (white images from `tools/make-dots.py`,
   `art/dot.png` and `art/target.png`, tinted per dot: rounded HUD rectangles are square in the
   classic UI),
