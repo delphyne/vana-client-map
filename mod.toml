@@ -1,12 +1,15 @@
 name = "Map"
-version = "0.1.0"
+version = "0.2.0"
 description = "A square minimap you can drag anywhere and size apart from the UI scale, with dots, coordinates and the Wide Scan target."
 authors = ["delphyne"]
 # input.capture: the wheel over the minimap zooms it instead of reaching the game, and on the full map the pad's chord
 # and close buttons and its sticks are kept from the game. packets.read: the map points'
 # locked state comes from the server's reply when the game's map opens (0x063 type 6). packets.write: only with Map
 # Point Requests set, to ask for that reply as the game's map does (0x114); with None nothing is ever sent.
-permissions = ["input.capture", "packets.read", "packets.write"]
+# packets.read also gives the Wide Scan results and the tracked target's position (0x0F4 to 0x0F6), which the server
+# sends past entity range. automation: Wide Scan Refresh asks for a scan on a timer (actions.scan); with it at 0, or
+# without the grant, scans come only from the game's menu.
+permissions = ["input.capture", "packets.read", "packets.write", "automation"]
 
 [settings.on]
 type = "bool"
@@ -61,7 +64,22 @@ help = "Your map position and grid square under the minimap, as (x, y) F-7."
 type = "bool"
 default = true
 label = "Wide Scan Target"
-help = "A plus at the Wide Scan target you are tracking, pinned to the minimap's edge in its direction while it is out of view."
+help = "A plus at the Wide Scan target you are tracking, pinned to the minimap's edge in its direction while it is out of view. Followed anywhere in the zone, from the position the server sends while you track it."
+
+[settings.scan_dots]
+type = "bool"
+default = true
+label = "Wide Scan Results"
+help = "The last Wide Scan's results as smaller, dimmer dots (blue players, green NPCs, red monsters), name and level on hover, on both maps: much farther than the live dots reach. Where they were at the scan; they step aside for the live dot once one is in range."
+
+[settings.scan_every]
+type = "int"
+default = 0
+min = 0
+max = 60
+step = 1
+label = "Wide Scan Refresh"
+help = "Seconds between the map's own Wide Scans, which keep the results current while a map shows. Held in combat, during events and while something is tracked (a scan would end the track); it scans again as soon as they are over. 0 (the default): only your own scans. Needs the automation permission."
 
 [settings.all_maps]
 type = "bool"

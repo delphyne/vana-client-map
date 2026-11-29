@@ -427,6 +427,172 @@ packets.on_in(0x063, function(p)
   end
 end)
 
+-- Wide Scan ---------------------------------------------------------------------------------------------------------
+-- Read from the packets, as the client reads them (client/widescan.rs), so neither needs the entity to be in range:
+--   s2c 0x0F4  one result of a list: index (+4), level (+6), kind (+7, low 3 bits: 0 a PC, 1 an NPC, 2 a monster),
+--              x and z offsets from where we stood when it was asked for (+8, +0xA, i16), the name (+0xC, 16 bytes)
+--   s2c 0x0F5  the tracked entity, sent at any range while tracked: x, y (height), z (+4, +8, +0xC), level (+0x10),
+--              index (+0x12), state (+0x14: 1 while tracked; anything else for its index, or index 0, ends it)
+--   s2c 0x0F6  the list's state (+4): 1 a list starts, 2 it has ended
+--   c2s 0x0F4 asks for a list, 0x0F5 starts tracking, 0x0F6 stops it (sent by the game's menus, other mods or us)
+local SCAN_LIST_START, SCAN_LIST_END, SCAN_TRACKED = 1, 2, 1
+-- Within this many yalms the live entity's position is used for the tracked plus: the server updates it more often
+-- than it sends 0x0F5. Past it (the server's entity range is about 50) only 0x0F5 is current.
+local LIVE_RANGE = 45
+-- A scan the server has not answered in this long counts as refused (it answers nothing then) and may be asked again.
+local SCAN_TIMEOUT = 10
+-- A track asked for (c2s 0x0F5) holds the refresh this long while the server has not confirmed it.
+local TRACK_ASK_HOLD = 5
+-- The scan results' dots: dimmer than the live ones, in the scan list's colours, and smaller.
+local SCAN_KIND_COLOUR = { [0] = { 90, 150, 255, 150 }, [1] = { 90, 220, 110, 150 }, [2] = { 224, 48, 48, 150 } }
+local SCAN_DOT = 0.8
+
+-- The last full list (shown until the next one has ended, so a refresh never blanks the dots) and the one arriving.
+local scan = {
+  entries = {},       -- { index, level, kind, x, z, name } in world coordinates
+  incoming = nil,     -- the list being received: { origin, rows }
+  ask_origin = nil,   -- where we stood when the last c2s 0x0F4 went: { x, z }
+  asked_at = nil,     -- clock() of that request, until its list ends or SCAN_TIMEOUT passes
+  done_at = nil,      -- clock() of the last list's end
+  held = false,       -- the refresh has been held (combat, event, tracking): scan as soon as it lets go
+  warned = false,     -- told the player once that the refresh needs automation
+}
+-- The tracked entity: its index (nil until known), its position from 0x0F5, and when a track was last asked for.
+local track = { index = nil, pos = nil, asked_at = nil }
+
+local function scan_reset()
+  scan.entries, scan.incoming, scan.ask_origin, scan.asked_at, scan.done_at = {}, nil, nil, nil, nil
+  track.index, track.pos, track.asked_at = nil, nil, nil
+end
+
+local function here()
+  local me = game.player()
+  return me and me.pos and { x = me.pos.x, z = me.pos.z }
+end
+
+local function scan_list()
+  return { origin = scan.ask_origin or here(), rows = {} }
+end
+
+local scan_hooked = pcall(function()
+  packets.on_out(0x0F4, function()
+    scan.ask_origin, scan.asked_at = here(), clock()
+  end)
+  packets.on_out(0x0F5, function()
+    track.index, track.pos, track.asked_at = nil, nil, clock()
+  end)
+  packets.on_out(0x0F6, function()
+    track.index, track.pos, track.asked_at = nil, nil, nil
+  end)
+
+  packets.on_in(0x0F6, function(p)
+    if p.injected or #p.data < 8 then return end
+    local state = string.unpack("<I4", p.data, 5)
+    if state == SCAN_LIST_START then
+      scan.incoming = scan_list()
+    elseif state == SCAN_LIST_END and scan.incoming then
+      scan.entries, scan.incoming = scan.incoming.rows, nil
+      scan.asked_at, scan.done_at = nil, clock()
+    end
+  end)
+
+  packets.on_in(0x0F4, function(p)
+    if p.injected or #p.data < 0x1C then return end
+    local index, level, kind, dx, dz = string.unpack("<I2BBi2i2", p.data, 5)
+    -- The client drops indexes 0x900 and up (LAB_100f9510).
+    if index >= 0x900 then return end
+    if not scan.incoming then scan.incoming = scan_list() end
+    local o = scan.incoming.origin
+    if not o then return end
+    local rows = scan.incoming.rows
+    rows[#rows + 1] = {
+      index = index, level = level, kind = kind & 7, x = o.x + dx, z = o.z + dz,
+      name = p.data:sub(0xC + 1, 0xC + 16):match("^[^%z]*"),
+    }
+  end)
+
+  -- As the client keeps its track (LAB_100f9560). A track already running when the mod loaded is taken up by the
+  -- first position for it.
+  packets.on_in(0x0F5, function(p)
+    if p.injected or #p.data < 0x18 then return end
+    local x, y, z = string.unpack("<fff", p.data, 5)
+    local index = string.unpack("<I2", p.data, 0x12 + 1)
+    local state = string.unpack("<I4", p.data, 0x14 + 1)
+    if index ~= 0 and state == SCAN_TRACKED and (track.index == nil or track.index == index) then
+      track.index, track.pos, track.asked_at = index, { x = x, y = y, z = z }, nil
+    elseif index == 0 or index == track.index then
+      track.index, track.pos = nil, nil
+    end
+  end)
+end)
+
+events.on("zone_change", scan_reset)
+
+-- Where the Wide Scan plus goes: the live entity while it is near enough to be current, else the server's tracking
+-- position (at any range), else the entity wherever the client last had it.
+local function track_pos()
+  if not settings.get("track") then return nil end
+  local ok, e = pcall(game.entity_by_tag, "scan")
+  if not ok then e = nil end
+  if e and e.pos and (e.distance or math.huge) <= LIVE_RANGE then return e.pos end
+  if track.index and track.pos then return track.pos end
+  return e and e.pos
+end
+
+-- The scan results' dots from slot n + 1 of the pool, inside the box; those the client has live (their own dots show)
+-- and the tracked one (its plus shows) are left out. Returns the last slot used.
+local function draw_scan_dots(prefix, n, max, d, to_screen, bx, by, bw, placed)
+  if not settings.get("scan_dots") or #scan.entries == 0 then return n end
+  local live = {}
+  for _, e in ipairs(game.entities()) do
+    if e.index then live[e.index] = true end
+  end
+  local sd = math.max(2, math.floor(d * SCAN_DOT + 0.5))
+  for _, r in ipairs(scan.entries) do
+    if n >= max then break end
+    if not live[r.index] and r.index ~= track.index then
+      local sx, sy = to_screen(r)
+      if sx >= bx + d and sx <= bx + bw - d and sy >= by + d and sy <= by + bw - d then
+        n = n + 1
+        placed[#placed + 1] = { x = sx, y = sy, name = r.name ~= "" and ("%s (Lv.%d)"):format(r.name, r.level) or "" }
+        hud.set(prefix .. n, {
+          visible = true, x = sx - sd / 2, y = sy - sd / 2, w = sd, h = sd,
+          colour = SCAN_KIND_COLOUR[r.kind] or SCAN_KIND_COLOUR[1],
+        })
+      end
+    end
+  end
+  return n
+end
+
+-- Wide Scan Refresh: our own scan every so many seconds while a map shows the results. Held in combat, in an event,
+-- while something is tracked (a new scan would end the track) and while a scan is out; once a hold lets go it scans
+-- at once. It goes through the client's own Wide Scan (actions.scan), which needs automation.
+local function scan_tick(visible)
+  local every = settings.get("scan_every") or 0
+  if not visible or not settings.get("scan_dots") or every <= 0 or not scan_hooked then return end
+  local now = clock()
+  local info = game.info()
+  if info.in_combat or info.event or track.index ~= nil
+    or (track.asked_at ~= nil and now - track.asked_at < TRACK_ASK_HOLD) then
+    scan.held = true
+    return
+  end
+  if scan.asked_at and now - scan.asked_at < SCAN_TIMEOUT then return end
+  local last = math.max(scan.done_at or -math.huge, scan.asked_at or -math.huge)
+  if not scan.held and now - last < every then return end
+  scan.held = false
+  local ok, err = pcall(actions.scan)
+  -- c2s 0x0F4 sets these again when it goes; set here too, so a refused action is not retried every frame.
+  scan.asked_at = now
+  if ok then
+    scan.ask_origin = here()
+  elseif not scan.warned then
+    scan.warned = true
+    chat.add("Map: Wide Scan Refresh needs the automation permission (/lua grant map automation), or set it to 0: " .. tostring(err))
+  end
+end
+
 -- Asking for the locked state (Map Point Requests): the request the game's map sends when it opens (c2s 0x114, no
 -- body), which the server answers with the 0x063 type 6 above. The state is one bitmap for every point in every zone,
 -- so once per login does; it changes only when something is unlocked, by talking to the point, so "update" asks again
@@ -646,8 +812,8 @@ local function update()
   local poi_size = settings.get("icons_size") * unit() * poi_scale(SPAN_DEFAULT / sp)
   draw_points("poi", 2, m, to_screen, ix, iy, iw, poi_size, placed)
   local poi_n = #placed
+  local d = math.max(3, math.floor(w / 55 + 0.5))
   if settings.get("dots") then
-    local d = math.max(3, math.floor(w / 55 + 0.5))
     local reach = (w / 2) / k * 1.5 + 10 + math.sqrt((me.pos.x - view.x) ^ 2 + (me.pos.z - view.z) ^ 2)
     local ours = our_ids(me)
     for _, e in ipairs(game.entities({ distance = reach })) do
@@ -669,6 +835,8 @@ local function update()
       end
     end
   end
+  -- The last Wide Scan's results, past where the live dots reach.
+  n = draw_scan_dots("dot", n, MAX_DOTS, d, to_screen, ix, iy, iw, placed)
   if n > shown_dots then shown_dots = n end
   hide_dots(n + 1)
   if not ringed then hud.set("ring", { visible = false }) end
@@ -696,16 +864,12 @@ local function update()
   end
 
   -- The Wide Scan target: a plus where it is; out of view, its centre on the frame line in its direction (the plus
-  -- reaches past the line, as FFXIDB pins it).
-  local t
-  if settings.get("track") then
-    local ok_t, e = pcall(game.entity_by_tag, "scan")
-    if ok_t then t = e end
-  end
+  -- reaches past the line, as FFXIDB pins it). Followed at any range, from the server's tracking position.
+  local t = track_pos()
   if t then
     local arm = math.max(4, w / 16)
     local th = math.max(2, w / 90)
-    local sx, sy = to_screen(t.pos)
+    local sx, sy = to_screen(t)
     local dx, dy = sx - cx, sy - cy
     -- The middle of the frame line, just outside the map: this far from the centre.
     local edge = w / 2 + (LINE_IN - LINE_OUT) / 2 * texel(w)
@@ -898,19 +1062,16 @@ local function full_update(info, dt)
       end
     end
   end
+  n = draw_scan_dots("fdot", n, FULL_MAX_DOTS, d, to_screen, x, y, side, placed)
   if n > full.shown_dots then full.shown_dots = n end
   full_hide_dots(n + 1)
   if not ringed then hud.set("full_ring", { visible = false }) end
 
   -- The Wide Scan target, pinned to the square's edge while it is out of view.
-  local t
-  if settings.get("track") then
-    local ok_t, e = pcall(game.entity_by_tag, "scan")
-    if ok_t then t = e end
-  end
+  local t = track_pos()
   if t then
     local arm, th = math.max(6, side / 40), math.max(2, side / 220)
-    local sx, sy = to_screen(t.pos)
+    local sx, sy = to_screen(t)
     local dx, dy = sx - mx, sy - my
     local far, edge = math.max(math.abs(dx), math.abs(dy)), side / 2 - arm
     if far > edge then sx, sy = mx + dx * edge / far, my + dy * edge / far end
@@ -1124,4 +1285,5 @@ events.on("frame", function(dt)
   else
     update()
   end
+  scan_tick(shown or (full ~= nil and full.live))
 end)

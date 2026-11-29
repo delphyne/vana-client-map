@@ -7,7 +7,7 @@ set -euo pipefail
 LUAC="${1:-luac}"
 cd "$(dirname "$0")/.."
 ALLOWED=" hud math settings game storage pcall ipairs pairs chat clock ui tonumber tostring string input events binds
- type table res packets os commands client select error print next require timer mods log audio json fs "
+ type table res packets os commands client select error print next require timer mods log audio json fs actions "
 ALLOWED=" $(echo $ALLOWED) " # one space between names, the line breaks included
 bad=0
 for name in $("$LUAC" -l -l -p init.lua | grep -E '(GET|SET)TABUP.*_ENV "' | grep -o '_ENV "[A-Za-z_][A-Za-z_0-9]*"' \

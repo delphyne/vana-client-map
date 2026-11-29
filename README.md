@@ -30,7 +30,16 @@ And what the FFXIDB version has:
   `art/dot.png` and `art/target.png`, tinted per dot: rounded HUD rectangles are square in the
   classic UI),
 - the map position and grid square, `(x, y) F-7`, placed as FFXIDB places it (below),
-- a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction,
+- a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction.
+  It follows the target anywhere in the zone: past entity range it goes by the position the server
+  sends while you track (packet 0x0F5, as FFXIDB and Windower read it from the game's tracking block),
+- the last Wide Scan's results (*Wide Scan Results*), on both maps: smaller, dimmer dots, blue players,
+  green NPCs, red monsters, name and level on hover, much farther out than the live dots reach. They
+  show where each was at the scan, and step aside for the live dot once the client has it in range.
+  *Wide Scan Refresh* (seconds; 0, the default, for off) has the map ask for a scan itself, through the client's
+  own Wide Scan (permission `automation`), while a map shows. It holds in combat, during events and
+  while something is tracked (a new scan would end the track), and scans again as soon as they are
+  over,
 - the map's points of interest, on both maps (*Map Points*): home points, telepoints, survival guides,
   waypoints, cavernous maws, zone lines and floor changes, Eschan portals, ethereal ingresses, read
   from the game's own data (file 55504, as vana-client's map window reads it), named on hover. Points
@@ -95,7 +104,7 @@ Run it again only to remake the art (it needs a checkout of ffxidb-minimap-patch
 - **Reset:** `//vmap reset` puts it back in the top right corner and resets the zoom.
 - **Settings** (Config → Extras → Map, or `/lua set map <key> <value>`): `on`, `size` (pixels,
   100-600), `scale` (50-300 %), `follow_ui`, `opacity`, `frame`, `dots`, `coords`, `track`,
-  `hide_on_map`, `hide_on_event`.
+  `scan_dots`, `scan_every` (seconds, 0-60), `hide_on_map`, `hide_on_event`.
 - **The coordinate label**, with FFXIDB's semantics: `coords_valign` (`bottom`, `top`, `center`) and
   `coords_halign` (`center`, `left`, `right`) pick the frame edge the label's box is laid against;
   `coords_x` / `coords_y` move it from there into the frame (negative: out; pixels, grown with Map
@@ -124,7 +133,8 @@ closes it, and so does zoning. As FFXIDB's:
   cancel on, and the press is kept from the game, so it does not also drop your target. Neither is
   taken while a game menu is open or the map is hidden for an event. An XInput controller only (the
   client gives mods no other),
-- every dot the radar shows, your target ringed, the Wide Scan plus pinned to the edge,
+- every dot the radar shows, the Wide Scan results, your target ringed, the Wide Scan plus pinned to
+  the edge,
 - under the pointer, the map position and grid square under it, `(x, y) L-N`, after the name of the
   dot it is on, in the coordinate label's size, font and colours; hidden until the mouse first moves,
   it fades out over half a second once the pointer has rested five seconds (FFXIDB's timing), and a
@@ -144,8 +154,6 @@ Position, zoom and the lock are kept per account in the mod's storage; the setti
   without `game.map().key` (added to vana-client 2026-11-26; not yet upstream): the mod then picks the
   key whose points fall on the image shown, exact where a zone has one key. With `key` it shows
   exactly the points the game's map shows.
-- The Wide Scan plus needs the target within entity range (`game.entity_by_tag("scan")` is nil
-  beyond it).
 
 ## Status
 
