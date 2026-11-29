@@ -215,7 +215,7 @@ type = "enum"
 options = ["Off", "Always", "RB", "LB", "LT", "RT", "A", "B", "X", "Y", "L3", "R3", "Start", "Back", "Up", "Down", "Left", "Right"]
 default = "RB"
 label = "Full Map Pad Button"
-help = "While this controller button is held on the full-screen map, the movement stick slides the map and the camera stick zooms it, and the character stays put. Always: without a button, whenever it is open. Off: the sticks are the game's."
+help = "While this controller button is held on the full-screen map, the movement stick moves the view the way it points and the camera stick zooms it, and the character stays put. Always: without a button, whenever it is open. Off: the sticks are the game's."
 
 [settings.full_pad_close]
 type = "enum"

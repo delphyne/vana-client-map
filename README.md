@@ -125,8 +125,8 @@ closes it, and so does zoning. As FFXIDB's:
   (100 % and 50 %), fading linearly between them over half a second; "moving" lasts 150 ms past the
   last change of your map position, as the client does not step it every frame,
 - on a controller, while *Full Map Pad Button* is held (the right bumper; any button, or `Always` for
-  no button, or `Off`), the movement stick slides the map the way it points and the camera stick zooms
-  it, as on the game's own map: the sticks your controller settings give to movement and the camera,
+  no button, or `Off`), the movement stick moves the view the way it points (pushed right, it shows
+  more of the map to the right) and the camera stick zooms it: the sticks your controller settings give to movement and the camera,
   with your dead zone. The button and the sticks are kept from the game meanwhile, so the character
   stays put and the camera still; with the button up they reach the game as usual. *Full Map Close
   Button* closes the map: `Cancel` (the default) is whichever button your settings put the game's

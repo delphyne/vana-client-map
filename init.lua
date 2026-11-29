@@ -910,8 +910,8 @@ local function full_hide_dots(from)
   full.shown_dots = math.min(full.shown_dots, from - 1)
 end
 
--- The gamepad on the full map: while the Full Map Pad Button is held (or always), the movement stick slides the map
--- and the camera stick zooms it, as on the game's own map, and the game gets neither stick nor the button
+-- The gamepad on the full map: while the Full Map Pad Button is held (or always), the movement stick moves the view
+-- and the camera stick zooms it, and the game gets neither stick nor the button
 -- (input.take_sticks, which older clients lack: there the sticks stay the game's).
 local pad_owned         -- the pad button whose press we took as the chord, until it comes up
 local sticks_ours = false
@@ -931,10 +931,10 @@ local function full_pad(dt)
   take_sticks(active)
   if not active then return end
   dt = math.min(dt, PAD_MAX_DT)
-  -- The map moves the way the stick points, as a drag: pushed up, the view's centre goes down the map.
+  -- The view moves the way the stick points (not the map, as a drag would): pushed up, it looks farther up the map.
   local step = PAD_PAN * full.span * dt
-  full.cx = full.cx - (p.move_x or 0) * step
-  full.cy = full.cy + (p.move_y or 0) * step
+  full.cx = full.cx + (p.move_x or 0) * step
+  full.cy = full.cy - (p.move_y or 0) * step
   full.span = full.span / PAD_ZOOM ^ ((p.cam_y or 0) * dt)
 end
 
