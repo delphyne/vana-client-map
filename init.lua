@@ -131,6 +131,29 @@ local function text_size(px)
   return math.max(0.25, math.min(8, px / (16 * hud.screen().ui_scale)))
 end
 
+-- Where to put a pointer label's text so that its box stays inside the window: (tx, ty) when it fits there, else
+-- moved in from the edge it would cross. The box's size and its offset from the text's x, y come from last frame's
+-- drawing (hud.bounds); the first frame, and a frame whose text changed, estimate the width. Also keeps x and y from
+-- going negative, which hud reads as counted from the right or bottom edge.
+local label_at = {} -- by element id: where its text was put last frame, and the text
+local function label_place(id, tx, ty, text, size)
+  local scr = hud.screen()
+  local s = scr.ui_scale
+  local line = 16 * s * size
+  local ox, oy = -4 * s, -2 * s
+  local bw, bh = #text * line * 0.55 + 8 * s, line * 1.25 + 4 * s
+  local last, b = label_at[id], hud.bounds(id)
+  if last and b and b.w > 0 then
+    ox, oy, bh = b.x - last.x, b.y - last.y, b.h
+    bw = last.text == text and b.w or b.w * #text / math.max(1, #last.text)
+  end
+  local x = math.max(0, math.min(scr.width - bw, tx + ox)) - ox
+  local y = math.max(0, math.min(scr.height - bh, ty + oy)) - oy
+  x, y = math.max(0, math.floor(x + 0.5)), math.max(0, math.floor(y + 0.5))
+  label_at[id] = { x = x, y = y, text = text }
+  return x, y
+end
+
 -- The target's marker about (sx, sy): its circle r pixels across, in the target's own dot colour, the plus reaching
 -- past it. Without the images, a white square outline r across.
 local function ring_at(id, sx, sy, r, d, colour)
@@ -751,6 +774,10 @@ local function draw_coords(mx, my, mw, me)
   local by = valign == "top" and y + oy
     or valign == "center" and y + (h - bh) / 2 + oy
     or y + h - bh - oy
+  -- An offset that puts it outside the frame can reach past the window's edge: keep the box inside.
+  local scr = hud.screen()
+  bx = math.max(0, math.min(scr.width - bw, bx))
+  by = math.max(0, math.min(scr.height - bh, by))
 
   -- Any font name hud.text does not know is the UI's font, which "ui" asks for (nil would keep the last one).
   local font = ({ Game = "game", Regular = "regular", Bold = "bold" })[settings.get("coords_font")] or "ui"
@@ -856,9 +883,8 @@ local function update()
   end
   if best and best.name ~= "" then
     local size = text_size(w / 14)
-    hud.set("hover", {
-      visible = true, x = mouse.x + 14, y = mouse.y - 16 * hud.screen().ui_scale * size - 4, text = best.name, size = size,
-    })
+    local lx, ly = label_place("hover", mouse.x + 14, mouse.y - 16 * hud.screen().ui_scale * size - 4, best.name, size)
+    hud.set("hover", { visible = true, x = lx, y = ly, text = best.name, size = size })
   else
     hud.set("hover", { visible = false })
   end
@@ -1119,8 +1145,9 @@ local function full_update(info, dt)
   local bg = colour_of(settings.get("coords_bgcolour"), { 32, 32, 32, 160 })
   fg[4], bg[4] = math.floor(fg[4] * fade + 0.5), math.floor(bg[4] * fade + 0.5)
   local font = ({ Game = "game", Regular = "regular", Bold = "bold" })[settings.get("coords_font")] or "ui"
+  local lx, ly = label_place("full_label", mouse.x + 16, mouse.y + 20, text, size)
   hud.set("full_label", {
-    visible = true, x = mouse.x + 16, y = mouse.y + 20, text = text, size = size, font = font,
+    visible = true, x = lx, y = ly, text = text, size = size, font = font,
     colour = fg, bg = bg, shadow = fade >= 1,
   })
 end
