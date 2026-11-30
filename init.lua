@@ -24,6 +24,8 @@ local FRAME_ART = "art/square_frame.png"
 local TEX, MASK = 248, 200
 local LINE_OUT, LINE_IN = 19, 24 -- the line's outer edge and inner edge, in frame texels
 
+-- Marks other mods put on the maps (mods.call("map", "mark", id, { x, z, colour })): this many at once.
+local MARK_MAX = 4
 local FIXED = { "map", "map_me", "ring", "track_h", "track_v", "frame", "line", "coords", "hover" }
 
 -- The full-screen map (//vmap full), as FFXIDB's: no frame, a square centred on the screen.
@@ -32,6 +34,10 @@ local FULL_MAX_DOTS = 400
 local FULL_FADE = 0.5          -- seconds the opacity takes from one setting to the other (FFXIDB's FADE_MS)
 local FULL_STOP_GRACE = 0.15   -- still "moving" this long after the map position last changed (STOP_GRACE_MS)
 local FULL_FIXED = { "full_map", "full_me", "full_ring", "full_track_h", "full_track_v", "full_label" }
+for i = 1, MARK_MAX do
+  FIXED[#FIXED + 1] = "mark" .. i
+  FULL_FIXED[#FULL_FIXED + 1] = "fmark" .. i
+end
 -- The pointer label (FFXIDB's PointerIdle): hidden from opening until the mouse first moves, then shown while it moves
 -- and this long after, then faded out over the next POINTER_FADE seconds, text and box alike.
 local POINTER_IDLE, POINTER_FADE = 5.0, 0.5
@@ -255,6 +261,17 @@ local function make()
   hud.rect("line", { visible = false, layer = 5, line = 2, colour = LINE })
   hud.rect("track_h", { visible = false, layer = 6, colour = TRACK })
   hud.rect("track_v", { visible = false, layer = 6, colour = TRACK })
+  -- Other mods' marks, over the Wide Scan plus: the target image (circle and plus), else a square outline.
+  local function mark_pool(prefix, layer)
+    for i = 1, MARK_MAX do
+      if round_dots then
+        hud.image(prefix .. i, { visible = false, layer = layer, path = TARGET_ART })
+      else
+        hud.rect(prefix .. i, { visible = false, layer = layer, line = 2 })
+      end
+    end
+  end
+  mark_pool("mark", 6)
   way_art = pcall(hud.image, "ways1", { visible = false, layer = 6, path = WAY_ART })
   local function way_pool(prefix, layer, fixed)
     -- The stars, then the numbers: on one layer elements draw in the order they are made.
@@ -300,6 +317,7 @@ local function make()
   end
   hud.rect("full_track_h", { visible = false, layer = 23, colour = TRACK })
   hud.rect("full_track_v", { visible = false, layer = 23, colour = TRACK })
+  mark_pool("fmark", 23)
   hud.text("full_label", { visible = false, layer = 24, align = "left", bg = { 0, 0, 0, 190 }, shadow = true })
 
   if me_tris then
@@ -605,6 +623,74 @@ local function track_pos()
   if e and e.pos and (e.distance or math.huge) <= LIVE_RANGE then return e.pos end
   if track.index and track.pos then return track.pos end
   return e and e.pos
+end
+
+-- A place on screen kept within `edge` of the view's middle (cx, cy) on both axes: past it, pinned that far out in
+-- its direction, on the square's border.
+local function pin(sx, sy, cx, cy, edge)
+  local dx, dy = sx - cx, sy - cy
+  local far = math.max(math.abs(dx), math.abs(dy))
+  if far > edge then return cx + dx * edge / far, cy + dy * edge / far end
+  return sx, sy
+end
+
+-- Marks from other mods --------------------------------------------------------------------------------------------------
+-- Another mod marks a place in the zone on both maps: mods.call("map", "mark", id, { x = , z = , colour = { r, g, b,
+-- a } }) sets (or moves) the mark it names `id`, and mods.call("map", "mark", id) takes it away. Drawn as a target
+-- (bright blue without a colour), pinned to the map's edge in its direction while it is out of view, as the Wide
+-- Scan plus is. A mark not set again within MARK_TTL seconds goes, so one never outlives the mod that set it; a
+-- zone change takes them all. Returns true when the mark was set or taken away.
+local MARK_TTL = 3
+local MARK_COLOUR = { 40, 170, 255, 255 }
+local marks = {} -- by id: { x, z, colour, at = clock() when it was last set }
+
+local function mark_colour(c)
+  if type(c) ~= "table" then return MARK_COLOUR end
+  local out = {}
+  for i = 1, 4 do
+    local v = c[i]
+    if v == nil and i == 4 then v = 255 end
+    if type(v) ~= "number" then return MARK_COLOUR end
+    out[i] = math.max(0, math.min(255, math.floor(v + 0.5)))
+  end
+  return out
+end
+
+if mods and mods.provide then
+  mods.provide("mark", function(id, spec)
+    if type(id) ~= "string" or id == "" then return false end
+    if spec == nil then
+      marks[id] = nil
+      return true
+    end
+    if type(spec) ~= "table" or type(spec.x) ~= "number" or type(spec.z) ~= "number" then return false end
+    marks[id] = { x = spec.x, z = spec.z, colour = mark_colour(spec.colour), at = clock() }
+    return true
+  end)
+end
+
+events.on("zone_change", function() marks = {} end)
+
+-- Draws the marks into pool `prefix` (prefix..1 to MARK_MAX), each the size of the target's marker on that map (`d`
+-- its dot size) and pinned `edge` from the view's middle (cx, cy), in the order of their ids so a mark keeps its
+-- element.
+local function draw_marks(prefix, to_screen, cx, cy, edge, d)
+  local ids, now = {}, clock()
+  for id, m in pairs(marks) do
+    if now - m.at > MARK_TTL then marks[id] = nil else ids[#ids + 1] = id end
+  end
+  table.sort(ids)
+  for i = 1, MARK_MAX do
+    local m = marks[ids[i]]
+    if m then
+      local sx, sy = to_screen(m)
+      sx, sy = pin(sx, sy, cx, cy, edge)
+      ring_at(prefix .. i, sx, sy, d * TARGET_SIZE, d, m.colour)
+      if not round_dots then hud.set(prefix .. i, { colour = m.colour }) end
+    else
+      hud.set(prefix .. i, { visible = false })
+    end
+  end
 end
 
 -- Waypoints ------------------------------------------------------------------------------------------------------------
@@ -1125,20 +1211,17 @@ local function update()
   if t then
     local arm = math.max(4, w / 16)
     local th = math.max(2, w / 90)
-    local sx, sy = to_screen(t)
-    local dx, dy = sx - cx, sy - cy
     -- The middle of the frame line, just outside the map: this far from the centre.
-    local edge = w / 2 + (LINE_IN - LINE_OUT) / 2 * texel(w)
-    local far = math.max(math.abs(dx), math.abs(dy))
-    if far > edge then
-      sx, sy = cx + dx * edge / far, cy + dy * edge / far
-    end
+    local sx, sy = to_screen(t)
+    sx, sy = pin(sx, sy, cx, cy, w / 2 + (LINE_IN - LINE_OUT) / 2 * texel(w))
     hud.set("track_h", { visible = true, x = sx - arm, y = sy - th / 2, w = 2 * arm, h = th })
     hud.set("track_v", { visible = true, x = sx - th / 2, y = sy - arm, w = th, h = 2 * arm })
   else
     hud.set("track_h", { visible = false })
     hud.set("track_v", { visible = false })
   end
+  -- Other mods' marks, pinned on the frame line as the plus is.
+  draw_marks("mark", to_screen, cx, cy, w / 2 + (LINE_IN - LINE_OUT) / 2 * texel(w), d)
 
   draw_coords(x, y, w, me)
 end
@@ -1333,15 +1416,14 @@ local function full_update(info, dt)
   if t then
     local arm, th = math.max(6, side / 40), math.max(2, side / 220)
     local sx, sy = to_screen(t)
-    local dx, dy = sx - mx, sy - my
-    local far, edge = math.max(math.abs(dx), math.abs(dy)), side / 2 - arm
-    if far > edge then sx, sy = mx + dx * edge / far, my + dy * edge / far end
+    sx, sy = pin(sx, sy, mx, my, side / 2 - arm)
     hud.set("full_track_h", { visible = true, x = sx - arm, y = sy - th / 2, w = 2 * arm, h = th })
     hud.set("full_track_v", { visible = true, x = sx - th / 2, y = sy - arm, w = th, h = 2 * arm })
   else
     hud.set("full_track_h", { visible = false })
     hud.set("full_track_v", { visible = false })
   end
+  draw_marks("fmark", to_screen, mx, my, side / 2 - d * TARGET_SIZE * TARGET_REACH / 2, d)
 
   -- Under the pointer: the map position and grid square, and the name of the dot it is on (the nearest within reach,
   -- which is generous, as FFXIDB doubles its hover radius). It fades out once the pointer has rested a while.

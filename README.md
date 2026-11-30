@@ -33,6 +33,12 @@ And what the FFXIDB version has:
 - a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction.
   It follows the target anywhere in the zone: past entity range it goes by the position the server
   sends while you track (packet 0x0F5, as FFXIDB and Windower read it from the game's tracking block),
+- marks from other mods: a mod calls `mods.call("map", "mark", id, { x = , z = , colour = { r, g, b, a } })` to put
+  a target (bright blue without a colour) at a place in the zone on both maps, under a name of its own (`id`), and
+  `mods.call("map", "mark", id)` to take it away. Out of view it is pinned to the map's edge in its direction, as
+  the Wide Scan plus is. A mark not set again within 3 seconds goes, as do all of them on a zone change; at most 4
+  show at once. [vana-client-widescan](https://github.com/delphyne/vana-client-widescan) marks the row under its
+  list's cursor this way,
 - waypoints: a route of numbered stars dropped with a right click on either map (see Use). Only the
   next one is pinned to the frame line while out of view. They are the mod's own (nothing is sent)
   and have nothing to do with the Wide Scan target,
