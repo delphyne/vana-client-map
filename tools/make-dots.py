@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Make the round dot, the target marker and the map point glyphs (art/dot.png, art/target.png, art/poi_*.png).
+"""Make the round dot, the target marker, the waypoint star and the map point glyphs (art/dot.png, art/target.png,
+art/way.png, art/poi_*.png).
 
 The HUD draws rectangles; rounding their corners does not work in the classic UI, so the map's round dots are white
 PNGs that hud.image tints with each dot's radar colour (its colour is a multiplier). Anti-aliased: each pixel's alpha
@@ -19,6 +20,12 @@ SIZE = 64          # pixels; drawn far smaller, so the edge stays smooth at any 
 TARGET_RADIUS = 1 / 1.5
 TARGET_LINE = 0.2
 SUB = 4            # samples per pixel per axis
+# The waypoint star: its inner corners' radius as a share of its points', the gold fill's size inside the dark edge,
+# and the two colours.
+WAY_INNER = 0.52
+WAY_FILL = 0.74
+WAY_FILL_COLOUR = (255, 214, 64)
+WAY_EDGE_COLOUR = (56, 30, 0)
 
 
 def coverage(inside):
@@ -111,7 +118,30 @@ def main():
         return (255, 210, 0) if px < SIZE // 2 else (60, 185, 80)
 
     save_coloured(os.path.join(out, "poi_fletching.png"), coverage(fletching), vane_colour)
-    print(f"{out}/dot.png, {out}/target.png, {out}/poi_{{{','.join(glyphs)},fletching}}.png ({SIZE} px)")
+
+    # A waypoint: a five-pointed star, one point up, gold with a dark edge so it shows on any map. A fat star (its
+    # inner corners at WAY_INNER of the points' radius), since its order number is drawn over its middle. Coloured
+    # here, so the mod draws it untinted; its alpha still fades it.
+    def star(radius):
+        corners = [(radius * (1 if i % 2 == 0 else WAY_INNER) * math.sin(i * math.pi / 5),
+                    -radius * (1 if i % 2 == 0 else WAY_INNER) * math.cos(i * math.pi / 5)) for i in range(10)]
+
+        def inside(x, y):
+            hit = False
+            for (x1, y1), (x2, y2) in zip(corners, corners[1:] + corners[:1]):
+                if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                    hit = not hit
+            return hit
+        return inside
+
+    outer, fill = coverage(star(1.0)), coverage(star(WAY_FILL))
+
+    def way_colour(px, py):
+        t = fill[py][px] / max(1, outer[py][px])
+        return tuple(round(e + (f - e) * t) for e, f in zip(WAY_EDGE_COLOUR, WAY_FILL_COLOUR))
+
+    save_coloured(os.path.join(out, "way.png"), outer, way_colour)
+    print(f"{out}/dot.png, {out}/target.png, {out}/way.png, {out}/poi_{{{','.join(glyphs)},fletching}}.png ({SIZE} px)")
 
 
 if __name__ == "__main__":

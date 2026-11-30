@@ -1,6 +1,6 @@
 name = "Map"
 version = "0.2.0"
-description = "A square minimap you can drag anywhere and size apart from the UI scale, with dots, coordinates and the Wide Scan target."
+description = "A square minimap you can drag anywhere and size apart from the UI scale, with dots, coordinates, the Wide Scan target and a route of waypoints."
 authors = ["delphyne"]
 # input.capture: the wheel over the minimap zooms it instead of reaching the game, and on the full map the pad's chord
 # and close buttons and its sticks are kept from the game. packets.read: the map points'
@@ -65,6 +65,15 @@ type = "bool"
 default = true
 label = "Wide Scan Target"
 help = "A plus at the Wide Scan target you are tracking, pinned to the minimap's edge in its direction while it is out of view. Followed anywhere in the zone, from the position the server sends while you track it."
+
+[settings.way_reach]
+type = "int"
+default = 10
+min = 1
+max = 50
+step = 1
+label = "Waypoint Reach"
+help = "Right click either map to drop a waypoint: a numbered star, each click adding the next stop of a route. The next one is pinned to the map's edge while out of view, and goes when you come within this many yalms of it. Right click a star to remove it; //vmap way clear removes them all. Kept per zone."
 
 [settings.scan_dots]
 type = "bool"
@@ -176,6 +185,9 @@ forms = [
   { args = "reset", help = "Puts it back in the top right corner and resets the zoom." },
   { args = "zoom <map pixels>", help = "How many map pixels it spans, 48 to 512 (the wheel over it does the same)." },
   { args = "full", help = "Opens or closes the full-screen map (Escape closes it too)." },
+  { args = "way", help = "Adds a waypoint where you stand to the end of the route (a right click on a map adds one there)." },
+  { args = "way undo", help = "Removes the last waypoint of the route." },
+  { args = "way clear", help = "Removes this zone's waypoints." },
 ]
 
 # The full-screen map (//vmap full), as FFXIDB's: a square centred on the screen, panned with a drag, zoomed with the

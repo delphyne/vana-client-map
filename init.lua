@@ -1,8 +1,9 @@
 -- Map: a square minimap for vana-client that can be dragged anywhere on the screen in either interface and sized
 -- apart from the UI's scale (the client's own minimap sits in an edge window, fixed in its corner in the classic UI).
 -- Drawn with HUD elements only: the client's map image and marker (hud.map), FFXIDB's square frame art over it, the
--- compass radar's dots with the hovered one's name, a ring on the target, a plus at the Wide Scan target and the
--- map position, placed as FFXIDB places its coordinate label.
+-- compass radar's dots with the hovered one's name, a ring on the target, a plus at the Wide Scan target, numbered
+-- stars at the waypoints dropped with a right click, and the map position, placed as FFXIDB places its coordinate
+-- label.
 --
 -- HUD sizes are window pixels and do not follow the UI's scale; texts do, so text sizes are divided by it. Position,
 -- zoom and the lock are kept in storage.account; everything else is a setting (mod.toml).
@@ -44,6 +45,18 @@ local PAD_BUTTONS = {
   RB = "rb", LB = "lb", LT = "lt", RT = "rt", A = "a", B = "b", X = "x", Y = "y", L3 = "l3", R3 = "r3",
   Start = "start", Back = "back", Up = "up", Down = "down", Left = "left", Right = "right",
 }
+
+-- Waypoints: a route of places dropped on a map with a right click, each a star (tools/make-dots.py) with its place
+-- in the order on it. Ours alone: nothing is sent, and the Wide Scan target's plus has no part in it.
+local WAY_ART = "art/way.png"
+local WAY_MAX = 20                      -- waypoints in a zone, and stars in each map's pool
+local WAY_REST = 0.8                    -- the size of the stars after the next one, against its
+local WAY_REST_ALPHA = 215
+local WAY_NUMBER = 0.42                 -- the number's line height against the star's size
+local WAY_NUMBER_COLOUR = { 40, 20, 0, 255 }
+local WAY_NUMBER_EDGE = { 255, 214, 64, 255 } -- the star's gold, round a number wider than the star's middle
+local WAY_PLAIN = { 255, 214, 64, 255 } -- without the art: a square in this colour
+local way_art = false -- art/way.png loaded
 
 local has_art = false -- art/square_frame.png loaded
 -- Round dots and rings: white images (tools/make-dots.py) tinted with each dot's colour. The HUD's rounded rectangles
@@ -241,6 +254,29 @@ local function make()
   hud.rect("line", { visible = false, layer = 5, line = 2, colour = LINE })
   hud.rect("track_h", { visible = false, layer = 6, colour = TRACK })
   hud.rect("track_v", { visible = false, layer = 6, colour = TRACK })
+  way_art = pcall(hud.image, "ways1", { visible = false, layer = 6, path = WAY_ART })
+  local function way_pool(prefix, layer, fixed)
+    -- The stars, then the numbers: on one layer elements draw in the order they are made.
+    for i = 1, WAY_MAX do
+      if way_art then
+        hud.image(prefix .. "s" .. i, { visible = false, layer = layer, path = WAY_ART })
+      else
+        hud.rect(prefix .. "s" .. i, { visible = false, layer = layer, colour = WAY_PLAIN })
+      end
+      fixed[#fixed + 1] = prefix .. "s" .. i
+    end
+    for i = 1, WAY_MAX do
+      hud.text(prefix .. "t" .. i, {
+        visible = false, layer = layer, align = "center", font = "bold",
+        colour = WAY_NUMBER_COLOUR, outline = WAY_NUMBER_EDGE,
+      })
+      fixed[#fixed + 1] = prefix .. "t" .. i
+    end
+  end
+  if FIXED[#FIXED] ~= "wayt" .. WAY_MAX then
+    way_pool("way", 6, FIXED)
+    way_pool("fway", 23, FULL_FIXED)
+  end
   hud.text("coords", { visible = false, layer = 7, align = "left", shadow = true })
   hud.text("hover", { visible = false, layer = 8, align = "left", bg = { 0, 0, 0, 190 }, shadow = true })
 
@@ -562,6 +598,120 @@ local function track_pos()
   return e and e.pos
 end
 
+-- Waypoints ------------------------------------------------------------------------------------------------------------
+-- A route: each right click on a map adds a place to its end, and the first one goes when we come within Waypoint
+-- Reach of it, so the next is always number 1. Kept per character and zone (storage.character.waypoints, by the
+-- zone's id as text), each { x, z, map }: a click has no height, so a waypoint belongs to the map page it was
+-- dropped on, shows only there and is reached only there.
+
+local function waypoints()
+  local all = storage.character.waypoints
+  local list = type(all) == "table" and all[tostring(game.zone())]
+  return type(list) == "table" and list or {}
+end
+
+-- Saved at once: storage is otherwise written only at logout or unload.
+local function way_store(list)
+  local all = storage.character.waypoints
+  if type(all) ~= "table" then all = {} end
+  all[tostring(game.zone())] = #list > 0 and list or nil
+  storage.character.waypoints = all
+  pcall(storage.save)
+end
+
+-- Adds a waypoint at a world place on map page `map`; false when the zone has WAY_MAX already.
+local function way_add(x, z, map)
+  local list = waypoints()
+  if #list >= WAY_MAX then return false end
+  list[#list + 1] = { x = math.floor(x * 10 + 0.5) / 10, z = math.floor(z * 10 + 0.5) / 10, map = map }
+  way_store(list)
+  return #list
+end
+
+-- The view each map drew last, by pool prefix, for turning a click back into a world place:
+-- { cx, cy (the view's middle on screen), k (window pixels a yalm), vx, vz (the world place there), x, y, w (the
+-- map's square), map (its page), stars = { { x, y, r, index } } (the stars drawn, for a click on one) }
+local way_views = {}
+local way_shown = {}
+
+-- Draws the route on map m into pool `prefix` (stars prefix.."s"1.., numbers prefix.."t"1..) through to_screen, the
+-- view's middle at (cx, cy). A star farther than `half` from the middle (either axis) is off the map: the next
+-- waypoint is then pinned `edge` from the middle in its direction, the others are left out. `size` is the next
+-- star's side; adds each to `placed` for the hover label.
+local function draw_waypoints(prefix, m, to_screen, cx, cy, half, edge, size, placed)
+  local n = 0
+  local view = way_views[prefix]
+  if view then view.stars = {} end
+  for i, p in ipairs(waypoints()) do
+    if i > WAY_MAX then break end
+    if p.map == m.number and type(p.x) == "number" and type(p.z) == "number" then
+      local sx, sy = to_screen(p)
+      local dx, dy = sx - cx, sy - cy
+      local far = math.max(math.abs(dx), math.abs(dy))
+      local on_map = far <= half
+      if not on_map and i == 1 then
+        sx, sy = cx + dx * edge / far, cy + dy * edge / far
+      end
+      if on_map or i == 1 then
+        n = n + 1
+        local s = i == 1 and size or size * WAY_REST
+        local line = s * WAY_NUMBER
+        hud.set(prefix .. "s" .. n, {
+          visible = true, x = math.max(0, sx - s / 2), y = math.max(0, sy - s / 2), w = s, h = s,
+          colour = way_art and { 255, 255, 255, i == 1 and 255 or WAY_REST_ALPHA } or WAY_PLAIN,
+        })
+        hud.set(prefix .. "t" .. n, {
+          visible = true, x = math.max(0, sx), y = math.max(0, sy - line / 2), text = tostring(i),
+          size = text_size(line),
+        })
+        if on_map then placed[#placed + 1] = { x = sx, y = sy, name = "Waypoint " .. i } end
+        if view then view.stars[#view.stars + 1] = { x = sx, y = sy, r = s / 2, index = i } end
+      end
+    end
+  end
+  for i = n + 1, way_shown[prefix] or 0 do
+    hud.set(prefix .. "s" .. i, { visible = false })
+    hud.set(prefix .. "t" .. i, { visible = false })
+  end
+  way_shown[prefix] = n
+end
+
+-- A right click on a map: on a star, that waypoint goes (the ones after it move up); anywhere else on the map, a new
+-- one is added to the end of the route there.
+local function way_click(prefix, e)
+  local v = way_views[prefix]
+  if not v then return end
+  for _, s in ipairs(v.stars or {}) do
+    if (e.x - s.x) ^ 2 + (e.y - s.y) ^ 2 <= s.r * s.r then
+      local list = waypoints()
+      table.remove(list, s.index)
+      way_store(list)
+      return
+    end
+  end
+  if e.x < v.x or e.y < v.y or e.x >= v.x + v.w or e.y >= v.y + v.w then return end
+  if not way_add(v.vx + (e.x - v.cx) / v.k, v.vz - (e.y - v.cy) / v.k, v.map) then
+    chat.add(("Map: %d waypoints at most in a zone (//vmap way clear)."):format(WAY_MAX))
+  end
+end
+
+-- The next waypoint goes once we are within Waypoint Reach of it (across the ground: it has no height), on its own
+-- map page. Run every frame, map showing or not.
+local function way_tick()
+  local p = waypoints()[1]
+  if not p then return end
+  local ok, m = pcall(game.map)
+  if not ok or not m or m.zone ~= game.zone() or m.number ~= p.map then return end
+  local me = game.player()
+  if not me or not me.pos or type(p.x) ~= "number" or type(p.z) ~= "number" then return end
+  local reach = settings.get("way_reach") or 10
+  if (me.pos.x - p.x) ^ 2 + (me.pos.z - p.z) ^ 2 <= reach * reach then
+    local list = waypoints()
+    table.remove(list, 1)
+    way_store(list)
+  end
+end
+
 -- The scan results' dots from slot n + 1 of the pool, inside the box; those the client has live (their own dots show)
 -- and the tracked one (its plus shows) are left out. Returns the last slot used.
 local function draw_scan_dots(prefix, n, max, d, to_screen, bx, by, bw, placed)
@@ -868,6 +1018,11 @@ local function update()
   hide_dots(n + 1)
   if not ringed then hud.set("ring", { visible = false }) end
 
+  -- The route's stars, the next one pinned on the frame line while it is out of view, as the Wide Scan plus is.
+  way_views.way = { cx = cx, cy = cy, k = k, vx = view.x, vz = view.z, x = x, y = y, w = w, map = m.number }
+  draw_waypoints("way", m, to_screen, cx, cy, w / 2, w / 2 + (LINE_IN - LINE_OUT) / 2 * texel(w),
+    math.max(14, w / 9), placed)
+
   -- The name of the dot under the pointer. Drawn here rather than as each dot's tip: the dots are re-dealt every
   -- frame, which kept a tip from ever showing. The reach is generous, as FFXIDB doubles its hover radius, so a dot a
   -- few pixels wide need not be hit exactly; the nearest one within it wins.
@@ -1093,6 +1248,11 @@ local function full_update(info, dt)
   full_hide_dots(n + 1)
   if not ringed then hud.set("full_ring", { visible = false }) end
 
+  -- The route's stars, the next one pinned to the square's edge while it is out of view.
+  local way_size = math.max(18, side / 38)
+  way_views.fway = { cx = mx, cy = my, k = k, vx = view.x, vz = view.z, x = x, y = y, w = side, map = m.number }
+  draw_waypoints("fway", m, to_screen, mx, my, side / 2 - way_size / 2, side / 2 - way_size / 2, way_size, placed)
+
   -- The Wide Scan target, pinned to the square's edge while it is out of view.
   local t = track_pos()
   if t then
@@ -1152,8 +1312,9 @@ local function full_update(info, dt)
   })
 end
 
--- A left drag pans it: the map slides with the pointer.
+-- A left drag pans it: the map slides with the pointer. A right click drops a waypoint, or takes away the one under it.
 hud.on("full_map", function(_, e)
+  if full and e.button == "right" and e.kind == "click" then return way_click("fway", e) end
   if not full or e.button ~= "left" then return end
   local _, _, side = full_square()
   if e.kind == "drag_start" then
@@ -1179,8 +1340,10 @@ end
 
 -- Moving and zooming ------------------------------------------------------------------------------------------------
 
--- A left drag moves it unless it is locked; the press is ours, so the game does not see it.
+-- A left drag moves it unless it is locked; the press is ours, so the game does not see it. A right click drops a
+-- waypoint, or takes away the one under it, locked or not.
 local function on_map(_, e)
+  if e.button == "right" and e.kind == "click" then return way_click("way", e) end
   if e.button ~= "left" or storage.account.locked then return end
   local w = side()
   if e.kind == "drag_start" then
@@ -1268,11 +1431,38 @@ commands.register("vmap", function(word, value)
   elseif word == "full" then
     full_toggle()
     return
+  elseif word == "way" then
+    if value == "clear" then
+      way_store({})
+      chat.add("Map: waypoints cleared.")
+    elseif value == "undo" then
+      local list = waypoints()
+      if #list == 0 then
+        chat.add("Map: no waypoints here.")
+      else
+        table.remove(list)
+        way_store(list)
+        chat.add(("Map: last waypoint removed, %d left."):format(#list))
+      end
+    elseif value == nil or value == "here" then
+      local ok, m = pcall(game.map)
+      local me = game.player()
+      if not ok or not m or m.zone ~= game.zone() or not me or not me.pos then
+        chat.add("Map: no map here.")
+      else
+        local n = way_add(me.pos.x, me.pos.z, m.number)
+        chat.add(n and ("Map: waypoint %d where you stand."):format(n)
+          or ("Map: %d waypoints at most in a zone (//vmap way clear)."):format(WAY_MAX))
+      end
+    else
+      chat.add("Map: //vmap way [here] | undo | clear (or right click a map: on a star to remove it).")
+    end
+    return
   elseif word == "zoom" and tonumber(value) then
     storage.account.span = math.max(SPAN_MIN, math.min(SPAN_MAX, tonumber(value)))
     chat.add(("Map: %d map pixels across."):format(math.floor(span() + 0.5)))
   else
-    chat.add(("Map: %s, %d map pixels across, frame art %s. //vmap lock | unlock | reset | zoom <48-512> | full")
+    chat.add(("Map: %s, %d map pixels across, frame art %s. //vmap lock | unlock | reset | zoom <48-512> | full | way")
       :format(storage.account.locked and "locked" or "a left drag moves it", math.floor(span() + 0.5),
         has_art and "loaded" or "missing (tools/make-art.sh)"))
     return
@@ -1313,4 +1503,5 @@ events.on("frame", function(dt)
     update()
   end
   scan_tick(shown or (full ~= nil and full.live))
+  way_tick()
 end)

@@ -33,6 +33,9 @@ And what the FFXIDB version has:
 - a plus at the Wide Scan target; out of view, its centre sits on the frame line in its direction.
   It follows the target anywhere in the zone: past entity range it goes by the position the server
   sends while you track (packet 0x0F5, as FFXIDB and Windower read it from the game's tracking block),
+- waypoints: a route of numbered stars dropped with a right click on either map (see Use). Only the
+  next one is pinned to the frame line while out of view. They are the mod's own (nothing is sent)
+  and have nothing to do with the Wide Scan target,
 - the last Wide Scan's results (*Wide Scan Results*), on both maps: smaller, dimmer dots, blue players,
   green NPCs, red monsters, name and level on hover, much farther out than the live dots reach. They
   show where each was at the scan, and step aside for the live dot once the client has it in range.
@@ -102,6 +105,14 @@ Run it again only to remake the art (it needs a checkout of ffxidb-minimap-patch
 - **Move:** drag it with the left mouse button. `//vmap lock` stops that, `//vmap unlock` allows it again.
 - **Zoom:** the wheel over it, or `//vmap zoom <48-512>`.
 - **Reset:** `//vmap reset` puts it back in the top right corner and resets the zoom.
+- **Waypoints:** right click a spot on the minimap or the full-screen map to drop one; each further
+  click adds the next stop of the route, up to 20 in a zone. Each shows as a gold star with its place
+  in the order, the next one larger. The next one is pinned to the map's edge in its direction while
+  it is out of view, and goes when you come within *Waypoint Reach* (`way_reach`, 10 yalms) of it; the
+  rest then move up, so the next is always 1. Right click a star to remove it. `//vmap way` drops
+  one where you stand, `//vmap way undo` removes the last, `//vmap way clear` removes the zone's.
+  They are kept per character and zone. A click has no height, so a waypoint belongs to the map page
+  it was dropped on: it shows there and is reached there (`art/way.png`, from `tools/make-dots.py`).
 - **Settings** (Config → Extras → Map, or `/lua set map <key> <value>`): `on`, `size` (pixels,
   100-600), `scale` (50-300 %), `follow_ui`, `opacity`, `frame`, `dots`, `coords`, `track`,
   `scan_dots`, `scan_every` (seconds, 0-60), `hide_on_map`, `hide_on_event`.
@@ -134,7 +145,7 @@ closes it, and so does zoning. As FFXIDB's:
   taken while a game menu is open or the map is hidden for an event. An XInput controller only (the
   client gives mods no other),
 - every dot the radar shows, the Wide Scan results, your target ringed, the Wide Scan plus pinned to
-  the edge,
+  the edge, and the waypoints (a right click drops one, or removes the star under it),
 - under the pointer, the map position and grid square under it, `(x, y) L-N`, after the name of the
   dot it is on, in the coordinate label's size, font and colours; hidden until the mouse first moves,
   it fades out over half a second once the pointer has rested five seconds (FFXIDB's timing), and a
