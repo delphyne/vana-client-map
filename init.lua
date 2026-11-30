@@ -207,8 +207,9 @@ local function arrow_part(id, x, y, tx, ty, ax, ay, nx, ny, colour)
   hud.set(id, { visible = true, x = x, y = y, x1 = tx, y1 = ty, x2 = ax, y2 = ay, x3 = nx, y3 = ny, colour = colour })
 end
 
--- Draws pool `prefix` (prefix_edge1.., prefix_fill1..) at (x, y), `len` long; nil x hides it.
-local function draw_arrow(prefix, x, y, len, heading)
+-- Draws pool `prefix` (prefix_edge1.., prefix_fill1..) at (x, y), `len` long, filled with `fill` (our marker's red
+-- when nil); nil x hides it.
+local function draw_arrow(prefix, x, y, len, heading, fill)
   if not x then
     for _, part in ipairs(ARROW_PARTS) do hud.set(prefix .. part, { visible = false }) end
     return
@@ -218,8 +219,8 @@ local function draw_arrow(prefix, x, y, len, heading)
   arrow_part(prefix .. "_edge1", x, y, tx, ty, lx, ly, nx, ny, ME_EDGE)
   arrow_part(prefix .. "_edge2", x, y, tx, ty, nx, ny, rx, ry, ME_EDGE)
   tx, ty, lx, ly, nx, ny, rx, ry = arrow(len, heading, 0)
-  arrow_part(prefix .. "_fill1", x, y, tx, ty, lx, ly, nx, ny, ME_FILL)
-  arrow_part(prefix .. "_fill2", x, y, tx, ty, nx, ny, rx, ry, ME_FILL)
+  arrow_part(prefix .. "_fill1", x, y, tx, ty, lx, ly, nx, ny, fill or ME_FILL)
+  arrow_part(prefix .. "_fill2", x, y, tx, ty, nx, ny, rx, ry, fill or ME_FILL)
 end
 
 -- Showing and hiding --------------------------------------------------------------------------------------------------
@@ -300,6 +301,14 @@ local function make()
   hud.rect("full_track_h", { visible = false, layer = 23, colour = TRACK })
   hud.rect("full_track_v", { visible = false, layer = 23, colour = TRACK })
   hud.text("full_label", { visible = false, layer = 24, align = "left", bg = { 0, 0, 0, 190 }, shadow = true })
+
+  if me_tris then
+    for _, part in ipairs(ARROW_PARTS) do hud.tri("wa" .. part, { visible = false, layer = 9 }) end
+  end
+  hud.text("wa_text", {
+    visible = false, layer = 9, align = "center", font = "bold", colour = { 255, 255, 255, 255 },
+    outline = { 0, 0, 0, 220 },
+  })
 end
 
 -- A monster's dot, where the radar has every monster grey: red, or purple when somebody else has claimed it (not us,
@@ -710,6 +719,72 @@ local function way_tick()
     table.remove(list, 1)
     way_store(list)
   end
+end
+
+-- The waypoint arrow: as WoW's TomTom, an arrow near the top middle of the screen pointing the way to the next
+-- waypoint, turned as the camera looks (up is straight ahead on screen), green while it is ahead, yellow off to a
+-- side, red behind, the distance under it. Shown only on the waypoint's own map page, as its star is.
+local WA_AHEAD, WA_SIDE, WA_BEHIND = { 70, 225, 90, 255 }, { 255, 214, 64, 255 }, { 235, 60, 50, 255 }
+local wa_shown = false
+-- Which way the camera's right is in the world, as (fz, -fx) from its forward (fx, fz) times this: worked out from
+-- where draw.to_screen puts a point to that side, so a mirrored world still turns the arrow the right way.
+local wa_right = 1
+
+local function wa_hide()
+  if not wa_shown then return end
+  draw_arrow("wa", nil)
+  hud.set("wa_text", { visible = false })
+  wa_shown = false
+end
+
+local function mix(a, b, t)
+  local c = {}
+  for i = 1, 4 do c[i] = math.floor(a[i] + (b[i] - a[i]) * t + 0.5) end
+  return c
+end
+
+local function way_arrow(info)
+  if not me_tris or settings.get("way_arrow") == false or full then return wa_hide() end
+  if ui.native.interface_hidden() or (settings.get("hide_on_event") and info.event) then return wa_hide() end
+  local p = waypoints()[1]
+  if not p or type(p.x) ~= "number" or type(p.z) ~= "number" then return wa_hide() end
+  local ok, m = pcall(game.map)
+  if not ok or not m or m.zone ~= game.zone() or not info.map_grid or m.number ~= p.map then return wa_hide() end
+  local me = game.player()
+  if not me or not me.pos then return wa_hide() end
+
+  -- The camera's forward across the ground; our own heading when it looks straight down or is not there.
+  local fx, fz
+  local cok, cam = pcall(render.camera)
+  if cok and cam and cam.eye and cam.look then fx, fz = cam.look.x - cam.eye.x, cam.look.z - cam.eye.z end
+  if not fx or fx * fx + fz * fz < 1e-6 then
+    local h = me.heading or 0
+    fx, fz = math.cos(h), -math.sin(h)
+  end
+  local fl = math.sqrt(fx * fx + fz * fz)
+  fx, fz = fx / fl, fz / fl
+  local sok, a = pcall(draw.to_screen, me.pos)
+  local sok2, b = pcall(draw.to_screen, { x = me.pos.x + fz * 2, y = me.pos.y, z = me.pos.z - fx * 2 })
+  if sok and sok2 and a and b and math.abs(b.x - a.x) > 2 then wa_right = b.x > a.x and 1 or -1 end
+
+  local wx, wz = p.x - me.pos.x, p.z - me.pos.z
+  local ahead = wx * fx + wz * fz
+  local right = (wx * fz - wz * fx) * wa_right
+  local off = math.abs(math.atan(right, ahead)) / math.pi -- 0 straight ahead, 1 straight behind
+  local fill = off < 0.5 and mix(WA_AHEAD, WA_SIDE, off * 2) or mix(WA_SIDE, WA_BEHIND, (off - 0.5) * 2)
+
+  local scr = hud.screen()
+  local len = math.max(16, (settings.get("way_arrow_size") or 48) * unit())
+  local x = scr.width / 2
+  local y = math.max(len, scr.height * (settings.get("way_arrow_y") or 14) / 100)
+  draw_arrow("wa", x, y, len, math.atan(-ahead, right), fill)
+  local line = math.max(10, len * 0.32)
+  local dist = math.sqrt(wx * wx + wz * wz)
+  hud.set("wa_text", {
+    visible = true, x = x, y = y + len * 0.75, size = text_size(line),
+    text = ("%d yalms"):format(math.floor(dist + 0.5)),
+  })
+  wa_shown = true
 end
 
 -- The scan results' dots from slot n + 1 of the pool, inside the box; those the client has live (their own dots show)
@@ -1504,4 +1579,5 @@ events.on("frame", function(dt)
   end
   scan_tick(shown or (full ~= nil and full.live))
   way_tick()
+  way_arrow(game.info())
 end)

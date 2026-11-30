@@ -75,6 +75,30 @@ step = 1
 label = "Waypoint Reach"
 help = "Right click either map to drop a waypoint: a numbered star, each click adding the next stop of a route. The next one is pinned to the map's edge while out of view, and goes when you come within this many yalms of it. Right click a star to remove it; //vmap way clear removes them all. Kept per zone."
 
+[settings.way_arrow]
+type = "bool"
+default = true
+label = "Waypoint Arrow"
+help = "An arrow near the top of the screen pointing the way to the next waypoint as the camera looks, green ahead, yellow to a side and red behind, with the distance under it. Shown while you are on the waypoint's map page."
+
+[settings.way_arrow_size]
+type = "int"
+default = 48
+min = 16
+max = 160
+step = 4
+label = "Waypoint Arrow Size"
+help = "The waypoint arrow's length in window pixels, before Map Scale."
+
+[settings.way_arrow_y]
+type = "int"
+default = 14
+min = 0
+max = 90
+step = 1
+label = "Waypoint Arrow Height"
+help = "How far down the screen the waypoint arrow sits, as a percentage of the window's height."
+
 [settings.scan_dots]
 type = "bool"
 default = true

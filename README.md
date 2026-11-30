@@ -113,9 +113,16 @@ Run it again only to remake the art (it needs a checkout of ffxidb-minimap-patch
   one where you stand, `//vmap way undo` removes the last, `//vmap way clear` removes the zone's.
   They are kept per character and zone. A click has no height, so a waypoint belongs to the map page
   it was dropped on: it shows there and is reached there (`art/way.png`, from `tools/make-dots.py`).
+- **Waypoint arrow:** while the next waypoint is on the map page you are on, an arrow near the top
+  middle of the screen points the way to it as the camera looks (up is straight ahead), as WoW's
+  TomTom does: green ahead, yellow to a side, red behind, with the distance under it. *Waypoint
+  Arrow* (`way_arrow`) turns it off; `way_arrow_size` (pixels, before Map Scale) and `way_arrow_y`
+  (percent of the window's height) size and place it. It hides with the interface, in events (with
+  `hide_on_event`) and while the full-screen map is open.
 - **Settings** (Config → Extras → Map, or `/lua set map <key> <value>`): `on`, `size` (pixels,
   100-600), `scale` (50-300 %), `follow_ui`, `opacity`, `frame`, `dots`, `coords`, `track`,
-  `scan_dots`, `scan_every` (seconds, 0-60), `hide_on_map`, `hide_on_event`.
+  `scan_dots`, `scan_every` (seconds, 0-60), `way_reach`, `way_arrow`, `way_arrow_size`, `way_arrow_y`,
+  `hide_on_map`, `hide_on_event`.
 - **The coordinate label**, with FFXIDB's semantics: `coords_valign` (`bottom`, `top`, `center`) and
   `coords_halign` (`center`, `left`, `right`) pick the frame edge the label's box is laid against;
   `coords_x` / `coords_y` move it from there into the frame (negative: out; pixels, grown with Map
