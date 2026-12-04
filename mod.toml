@@ -240,6 +240,12 @@ options = ["10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%"
 label = "Full Map Moving Opacity"
 help = "Its opacity while you move. It fades between the two over half a second; set them equal for a steady map."
 
+[settings.full_top]
+type = "bool"
+default = true
+label = "Full Map Over Windows"
+help = "Draws the full-screen map over the game's windows and panels (the chat log, the party list, an open menu) instead of under them. A press anywhere on the map is then the map's, whatever is under it."
+
 [settings.full_key]
 type = "key"
 default = ""

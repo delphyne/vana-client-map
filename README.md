@@ -145,6 +145,9 @@ closes it, and so does zoning. As FFXIDB's:
 - a square centred on the screen, *Full Map Size* of the screen's height, opening on the whole map;
   the view stays where it is put and your marker crosses it (the minimap hides meanwhile),
 - a left drag pans it, the wheel zooms about the pointer; it never shows past the map image's edges,
+- *Full Map Over Windows* (on): it is drawn over the game's windows and panels, the chat log and an
+  open menu included, and a press anywhere on it is the map's. Off, it is under them, as the minimap
+  is, and a window over it takes the pointer there,
 - two opacities, *Full Map Opacity* while you stand still and *Full Map Moving Opacity* while you move
   (100 % and 50 %), fading linearly between them over half a second; "moving" lasts 150 ms past the
   last change of your map position, as the client does not step it every frame,

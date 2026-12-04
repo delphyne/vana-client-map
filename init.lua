@@ -84,6 +84,8 @@ local coords_tx, coords_ty -- where the label's text was put last frame
 -- moved_at (clock() of the last position change), last_x, last_y, shown_dots, drag, pointer ({x, y} last frame),
 -- pointer_moved_at (clock() of the pointer's last move; nil until it first moves) }
 local full
+-- Whether the full map's elements are drawn over the windows (Full Map Over Windows; hud's `top`), as last applied.
+local full_top = false
 
 -- Sizes and places ------------------------------------------------------------------------------------------------
 
@@ -996,11 +998,11 @@ local function draw_points(prefix, layer, m, to_screen, bx, by, bw, size, placed
           local game = settings.get("icons_style") == "Game" and not game_icon_missing[k[6]]
           local path = game and ("art/game/poi_" .. k[6] .. ".png") or ("art/poi_" .. k[2] .. ".png")
           if poi_paths[id] ~= path then
-            if not pcall(hud.image, id, { visible = false, layer = layer, path = path }) then
+            if not pcall(hud.image, id, { visible = false, layer = layer, path = path, top = prefix == "fpoi" and full_top }) then
               game_icon_missing[k[6]] = true
               game = false
               path = "art/poi_" .. k[2] .. ".png"
-              hud.image(id, { visible = false, layer = layer, path = path })
+              hud.image(id, { visible = false, layer = layer, path = path, top = prefix == "fpoi" and full_top })
             end
             poi_paths[id] = path
           end
@@ -1277,6 +1279,22 @@ local function full_pad(dt)
   full.span = full.span / PAD_ZOOM ^ ((p.cam_y or 0) * dt)
 end
 
+-- Over the windows or under them: every element of the full map, as Full Map Over Windows says. An element drawn over
+-- the windows takes no pointer (the mouse filter pans and drops waypoints then, full_pointer) and has no hud.bounds,
+-- so the pointer label is kept on the screen by its estimated width.
+local function full_apply_top()
+  local want = settings.get("full_top") ~= false
+  if want == full_top then return end
+  full_top = want
+  local t = { top = want }
+  for _, id in ipairs(FULL_FIXED) do hud.set(id, t) end
+  for i = 1, FULL_MAX_DOTS do hud.set("fdot" .. i, t) end
+  for i = 1, MARK_MAX do hud.set("fmark" .. i, t) end
+  for id in pairs(poi_paths) do
+    if id:sub(1, 4) == "fpoi" then hud.set(id, t) end
+  end
+end
+
 local function full_hide()
   take_sticks(false)
   if full then full.live = false end
@@ -1346,6 +1364,7 @@ local function full_update(info, dt)
 
   local ppu = m.px_per_unit
   local x, y, side = full_square()
+  full_apply_top()
   full.live = true
   full_pad(dt or 0)
   full_clamp(m)
@@ -1470,7 +1489,10 @@ local function full_update(info, dt)
 end
 
 -- A left drag pans it: the map slides with the pointer. A right click drops a waypoint, or takes away the one under it.
+-- Not while the map is over the windows: the mouse filter has the pointer then (a client without `top` still sends
+-- the element its presses).
 hud.on("full_map", function(_, e)
+  if full_top then return end
   if full and e.button == "right" and e.kind == "click" then return way_click("fway", e) end
   if not full or e.button ~= "left" then return end
   local _, _, side = full_square()
@@ -1482,6 +1504,43 @@ hud.on("full_map", function(_, e)
     if e.kind == "drag_end" then full.drag = nil end
   end
 end)
+
+-- The pointer on a full map drawn over the windows, whose elements take none: the same two gestures from the mouse
+-- filter. The press is ours anywhere on the square, whatever window is under it; a right click is the button let go
+-- within CLICK_SLOP pixels of where it went down.
+local CLICK_SLOP = 4
+local function full_pointer(e)
+  if not full then return end
+  if e.kind == "move" then
+    local d = full.drag
+    if d and d.px then
+      local _, _, side = full_square()
+      local k = full.span / side
+      full.cx, full.cy = d.cx - (e.x - d.px) * k, d.cy - (e.y - d.py) * k
+    end
+    return
+  end
+  if e.kind == "up" then
+    if e.button == "left" then
+      full.drag = nil
+    elseif e.button == "right" and full.right then
+      local r = full.right
+      full.right = nil
+      if math.abs(e.x - r.x) <= CLICK_SLOP and math.abs(e.y - r.y) <= CLICK_SLOP then way_click("fway", e) end
+    end
+    return
+  end
+  if e.kind ~= "down" or not full.live then return end
+  local x, y, side = full_square()
+  if e.x < x or e.y < y or e.x >= x + side or e.y >= y + side then return end
+  if e.button == "left" then
+    full.drag = { cx = full.cx, cy = full.cy, px = e.x, py = e.y }
+    return true
+  elseif e.button == "right" then
+    full.right = { x = e.x, y = e.y }
+    return true
+  end
+end
 
 -- The full map's key, from the Full Map Key setting.
 local bound_key
@@ -1518,7 +1577,10 @@ hud.on("map", on_map)
 
 -- The wheel over it zooms: a notch is a quarter more or less map across, at most the whole image.
 input.on_mouse(function(e)
-  if e.kind ~= "wheel" then return end
+  if e.kind ~= "wheel" then
+    if full_top then return full_pointer(e) end
+    return
+  end
   if full then
     -- The full map zooms about the pointer: the map pixel under it stays put.
     local x, y, side = full_square()
